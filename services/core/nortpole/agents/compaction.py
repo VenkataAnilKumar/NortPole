@@ -6,9 +6,12 @@ from functools import lru_cache
 from time import monotonic
 from typing import Protocol
 
-
 from nortpole.agents.execution_records import completed_tool_call_ids
-from nortpole.agents.models import CompactionCheckpoint, CompactionMetadata, ContextBudget
+from nortpole.agents.models import (
+    CompactionCheckpoint,
+    CompactionMetadata,
+    ContextBudget,
+)
 from nortpole.configs.model_configs import GEN_AI_INPUT_TOKEN_SAFETY_MARGIN
 from nortpole.llm.interfaces import LLM, GenerationContext
 from nortpole.llm.models import (
@@ -67,7 +70,10 @@ class ApproximateEncoding:
     _BITS = 21
 
     def encode(
-        self, text: str, *, disallowed_special: Collection[str] = ()
+        self,
+        text: str,
+        *,
+        disallowed_special: Collection[str] = (),  # noqa: ARG002 - tiktoken's signature
     ) -> list[int]:
         tokens = []
         for start in range(0, len(text), self._CHUNK):
@@ -80,12 +86,13 @@ class ApproximateEncoding:
 
     def decode_bytes(self, tokens: list[int]) -> bytes:
         mask = (1 << self._BITS) - 1
-        chars = []
+        chars: list[str] = []
         for token in tokens:
-            length = (token & 3) + 1
             value = token >> 2
-            for index in range(length):
-                chars.append(chr((value >> (self._BITS * index)) & mask))
+            chars.extend(
+                chr((value >> (self._BITS * index)) & mask)
+                for index in range((token & 3) + 1)
+            )
         return "".join(chars).encode("utf-8")
 
 

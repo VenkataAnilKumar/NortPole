@@ -65,7 +65,12 @@ def test_failed_tool_streak_counts_latest_failed_steps() -> None:
     assert failed_tool_streak([]) == 0
     assert (
         failed_tool_streak(
-            [_call("1"), _result("1", failed=True), _call("2"), _result("2", failed=True)]
+            [
+                _call("1"),
+                _result("1", failed=True),
+                _call("2"),
+                _result("2", failed=True),
+            ]
         )
         == 2
     )
@@ -117,7 +122,10 @@ def test_reminder_after_failures_applies_with_reminders_off() -> None:
 
 def test_failed_non_source_tool_adds_no_failure_reminder() -> None:
     failed = ToolResultMessage(
-        tool_call_id="image", tool_name="generate_image", content="failed", is_error=True
+        tool_call_id="image",
+        tool_name="generate_image",
+        content="failed",
+        is_error=True,
     )
 
     assert not sources_unavailable([failed], [failed])
