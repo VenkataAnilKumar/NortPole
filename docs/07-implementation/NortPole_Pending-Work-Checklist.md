@@ -2,6 +2,17 @@
 
 Status: Working list, updated 2026-11-17 (after the redesign stages R1–R6b and R8, the inherited test suite work, and the integrations, Sources, skills and sign-in work of 2026-11-16 and 2026-11-17). Followed one item at a time, in the order below. The phase definitions are in the [delivery plan](NortPole_Adopted-Core-Delivery-Plan.md); what each finished piece checked and did not check is in [REVIEW](../REVIEW.md). All testing so far is sandbox-only, with stand-in models.
 
+## Checked 2026-12-03
+
+A fresh check after the pilot workspace work (pull requests 122 to 124, 2026-11-27). Where it contradicts an older line below, this section wins.
+
+- `make ci` passes locally: structure and tool tests (32), both packs, the bill of materials, the NortPole-owned backend tests (477 passed, 4 skipped) and the web type check.
+- The web app's whole type check (`tsc -p tsconfig.json`, test files included) has 0 errors, Jest passes (391 suites, 4376 tests) and `bun run build` succeeds. The missing Jest setup, the `apps/workspace/tools/` scripts and the 372 test-file type errors listed under Known issues were fixed by pull request 122.
+- GitHub Actions runs again: pull request and push runs 179 to 183 (2026-11-27) passed. The nightly full suite (run 189) had 3 failed, 16,393 passed and 46 skipped: two stale `test_chat_response.py` tests that did not expect the new `served_model` request field (fixed 2026-12-03) and a timing-bound web crawler test (`test_multiple_urls_fetched_concurrently`, 2.8 s against a 1.05 s bound on the shared runner).
+- Pull request 122 also added translations for the new pages in nine languages; their quality has not been reviewed.
+- Still open: the chat agent sets no `before_tool_call` hook, so switched-on tools still run in chat without an approval step.
+- A Gemini key for testing is saved on the cloud test environment (proxy-injected, through Gemini's OpenAI-compatible endpoint); a plain reply and a tool call from `gemini-3.5-flash-lite` worked. It is not yet a NortPole model route.
+
 ## Phase status
 
 | Phase | Name | State |
@@ -14,7 +25,7 @@ Status: Working list, updated 2026-11-17 (after the redesign stages R1–R6b and
 | A7b | Integrations catalog, Sources screens, personal skills, OAuth sign-in (decision 0008) | Built and tested in the sandbox; **definitions not yet verified against vendors or live services** (see the section below) |
 | A8 | Real model routes, evaluation, spend | Started |
 | A9 | Security and trust hardening | Partly built (stored secrets are now sealed and the pack takeover gap is closed; MFA and the second administrator for remaining admin actions are open) |
-| A10 | Deployment and operations | Started (CI has not yet run on GitHub: the jobs failed at once on the last four pull requests, so they were merged or left open without it) |
+| A10 | Deployment and operations | Started (CI runs on GitHub again and pull request runs pass; the nightly full suite has one timing-bound failure, see "Checked 2026-12-03") |
 | A11 | Pilot with one vertical | Planned, needs a customer |
 | A12 | Expansion | Later |
 
