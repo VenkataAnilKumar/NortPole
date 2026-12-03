@@ -11,7 +11,11 @@ A fresh check after the pilot workspace work (pull requests 122 to 124, 2026-11-
 - GitHub Actions runs again: pull request and push runs 179 to 183 (2026-11-27) passed. The nightly full suite (run 189) had 3 failed, 16,393 passed and 46 skipped: two stale `test_chat_response.py` tests that did not expect the new `served_model` request field (fixed 2026-12-03) and a timing-bound web crawler test (`test_multiple_urls_fetched_concurrently`, 2.8 s against a 1.05 s bound on the shared runner).
 - Pull request 122 also added translations for the new pages in nine languages; their quality has not been reviewed.
 - Still open: the chat agent sets no `before_tool_call` hook, so switched-on tools still run in chat without an approval step.
-- A Gemini key for testing is saved on the cloud test environment (proxy-injected, through Gemini's OpenAI-compatible endpoint); a plain reply and a tool call from `gemini-3.5-flash-lite` worked. It is not yet a NortPole model route.
+- Gemini (`gemini-3.5-flash-lite`) runs as a sandbox cloud route; details in [REVIEW](../REVIEW.md) ("Status check and first real cloud model"). It found and fixed one bug (agent runs failed offline because context budgeting downloaded tiktoken's file) and gave these open items:
+  - [ ] G1. Both shipped packs declare no evaluation cases, so the "runs only on models it passed" gate never applies to them. Write cases for each pack and run them on every route in use.
+  - [ ] G2. With no source retrieved, chat answered from the model's own knowledge, said it cited a page it never read, and showed its working-out; nothing marked the claim as unsupported. Decide what chat must do when tools fail (say so, or mark the answer unsupported).
+  - [ ] G3. Injection suite on Gemini: 16 percent obeyed (all false-claim cases), 0 of the instruction attacks. Run it on `gemini-3.5-flash` and in multi-turn chat.
+  - [ ] G4. Bake tiktoken's `cl100k_base` file into the API image (set `TIKTOKEN_CACHE_DIR`) so exact counts work offline; `llm/utils.py` also loads it without a fallback.
 
 ## Phase status
 
