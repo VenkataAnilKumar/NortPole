@@ -62,7 +62,7 @@ def test_folder_rules(tmp_path: Path) -> None:
 
 def test_build_writes_the_manifest_with_the_same_digest(tmp_path: Path) -> None:
     out = build(VERTICAL, tmp_path / "dist")
-    assert out.name == "finance-policy-review-1.5.0.json"
+    assert out.name == "finance-policy-review-1.6.0.json"
     assert digest(json.loads(out.read_text())) == digest(validate(VERTICAL))
 
 
@@ -82,7 +82,7 @@ def test_command_line(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
     printed = capsys.readouterr().out
     key_file.write_text(printed[printed.index("{"):])  # keygen's JSON follows validate's lines
     assert main(["sign", str(VERTICAL), "--key-file", str(key_file), "--out", str(tmp_path)]) == 0
-    package = json.loads((tmp_path / "finance-policy-review-1.5.0.signed.json").read_text())
+    package = json.loads((tmp_path / "finance-policy-review-1.6.0.signed.json").read_text())
     assert set(package) == {"manifest", "signature", "key_id"}
     broken = _copy(HORIZONTAL, tmp_path, "horizontal", "everyday-brief")
     _edit(broken, templates=[])
