@@ -64,7 +64,10 @@ from nortpole.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
-from nortpole.prompts.chat_prompts import ADDITIONAL_CONTEXT_PROMPT
+from nortpole.prompts.chat_prompts import (
+    ADDITIONAL_CONTEXT_PROMPT,
+    SOURCES_UNAVAILABLE_NOTICE,
+)
 from nortpole.tools.constants import PYTHON_TOOL_NAME
 from nortpole.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from nortpole.tools.interface import Tool
@@ -358,9 +361,11 @@ class ChatAgent(Agent, RestorableFeature):
         available_tool_names = {
             tool.name for tool in callable_tools(self.application_tools)
         }
+        no_source = sources_unavailable(
+            results, previous.tool_results if previous else []
+        )
         if state.step.is_last or (
-            failed_tool_streak(state.messages) >= MAX_FAILED_TOOL_STEPS
-            and sources_unavailable(results, previous.tool_results if previous else [])
+            no_source and failed_tool_streak(state.messages) >= MAX_FAILED_TOOL_STEPS
         ):
             # Out of steps, or every recent attempt to reach a source failed:
             # the model answers now (and says it found nothing) instead of retrying.
@@ -392,6 +397,7 @@ class ChatAgent(Agent, RestorableFeature):
                 documents=list(self.gathered_documents),
                 include_citations=self.include_citations,
                 elapsed_seconds=time.monotonic() - self.started,
+                source_notice=SOURCES_UNAVAILABLE_NOTICE if no_source else None,
             ),
             assemble_messages=partial(
                 prepare_prompt,

@@ -144,6 +144,8 @@ class MessageRendering(BaseModel):
     citation_documents: dict[int, str] = Field(default_factory=dict)
     document_ids: list[str] = Field(default_factory=list)
     pre_answer_seconds: float | None = None
+    # Shown above the answer text, live and in saved history.
+    source_notice: str | None = None
 
 
 class ResponseRecord(BaseModel):
@@ -336,6 +338,8 @@ class ChatMessageMetadata(BaseModel):
     documents: list[SearchDoc] = Field(default_factory=list)
     include_citations: bool = True
     elapsed_seconds: float = 0
+    # Set by the code when every attempt to reach a source failed before this step.
+    source_notice: str | None = None
 
 
 class ToolRecordReference(BaseModel):

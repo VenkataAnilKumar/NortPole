@@ -1,16 +1,30 @@
 """When every attempt to reach a source fails, chat must not present an answer as sourced."""
 
-from nortpole.chat.models import ChatReminderContext
+from nortpole.chat.models import (
+    ChatMessageMetadata,
+    ChatReminderContext,
+    MessageRendering,
+)
+from nortpole.chat.presentation import message_presentation
 from nortpole.chat.prompt_utils import (
     build_chat_reminder,
     failed_tool_streak,
     sources_unavailable,
 )
-from nortpole.llm.models import AssistantMessage, ToolCall, ToolResultMessage
+from nortpole.chat.renderer import MessageRenderer, ResponseLayout
+from nortpole.llm.models import (
+    AssistantMessage,
+    TextContent,
+    TextDeltaEvent,
+    ToolCall,
+    ToolResultMessage,
+)
 from nortpole.prompts.chat_prompts import (
     REQUIRE_CITATION_GUIDANCE,
+    SOURCES_UNAVAILABLE_NOTICE,
     SOURCES_UNAVAILABLE_REMINDER,
 )
+from nortpole.server.query_and_chat.streaming_models import AgentResponseDelta, Packet
 
 
 def _context(task_prompt: str | None = None) -> ChatReminderContext:
@@ -116,3 +130,39 @@ def test_no_failure_reminder_once_a_source_was_read() -> None:
     reminder = build_chat_reminder(_context(), [worked, failed], [failed], enabled=True)
 
     assert reminder is None or SOURCES_UNAVAILABLE_REMINDER not in reminder
+
+
+def test_notice_leads_the_answer_live_and_after_reload() -> None:
+
+    settings = message_presentation(
+        ChatMessageMetadata(source_notice=SOURCES_UNAVAILABLE_NOTICE)
+    )
+    assert isinstance(settings, MessageRendering)
+    message = AssistantMessage(content=[TextContent(text="It is a hash tree.")])
+    expected = SOURCES_UNAVAILABLE_NOTICE + "\n\nIt is a hash tree."
+
+    live = MessageRenderer(settings, {}, ResponseLayout())
+    output = live.consume(TextDeltaEvent(content_index=0, text="It is "))
+    output += live.consume(TextDeltaEvent(content_index=0, text="a hash tree."))
+    output += live.complete(message)
+    saved = MessageRenderer(settings, {}, ResponseLayout())
+    restored = saved.complete(message)
+
+    def streamed(packets: list[Packet]) -> str:
+        return "".join(
+            p.obj.content for p in packets if isinstance(p.obj, AgentResponseDelta)
+        )
+
+    assert live.answer == saved.answer == expected
+    assert streamed(output) == streamed(restored) == expected
+    # The transcript the model sees later is unchanged.
+    assert message.text == "It is a hash tree."
+
+
+def test_no_notice_without_the_flag() -> None:
+
+    renderer = MessageRenderer(
+        message_presentation(ChatMessageMetadata()), {}, ResponseLayout()
+    )
+    renderer.complete(AssistantMessage(content=[TextContent(text="Answer.")]))
+    assert renderer.answer == "Answer."

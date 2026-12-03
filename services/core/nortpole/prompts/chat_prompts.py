@@ -83,11 +83,16 @@ You are on your last cycle and no longer have any tool calls available. You must
 # Reminder message that replaces the usual reminder if web_search was the last tool call
 SOURCES_UNAVAILABLE_REMINDER = """
 Every tool call in your last step failed, and nothing has been retrieved in this turn. You have read no source.
-- Tell the person plainly, at the start of your answer, that the source could not be opened or searched, and why if the tool said so.
+- Your answer is shown under a notice that no source could be reached. Say why, if the tool said so.
 - Never say or suggest that you read, opened, quoted or cited a source you could not open, and write no citation for it.
 - If you add anything from your own general knowledge, say that it is general knowledge and has not been checked against a source.
 - Do not show your working-out or your plan; write only the answer to the person.
 """.strip()
+
+# Shown by the code, not the model, above an answer written after every attempt to reach a source failed.
+SOURCES_UNAVAILABLE_NOTICE = (
+    "_Not checked against a source: no source for this answer could be reached._"
+)
 
 OPEN_URL_REMINDER = """
 Remember that after using web_search, you are encouraged to open some pages to get more context unless the query is completely answered by the snippets.
