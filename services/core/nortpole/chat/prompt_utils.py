@@ -50,6 +50,7 @@ from nortpole.prompts.chat_prompts import (
     LAST_CYCLE_CITATION_REMINDER,
     OPEN_URL_REMINDER,
     REQUIRE_CITATION_GUIDANCE,
+    SOURCES_UNAVAILABLE_REMINDER,
     TOOL_PREFERENCE_GUIDANCE,
     TOOL_PREFERENCE_LAST_STEP_GUIDANCE,
     TOOL_PREFERENCE_REMINDER,
@@ -106,6 +107,51 @@ def callable_tools(tools: Sequence[Tool]) -> list[Tool]:
     return [*tools, *(inner for tool in tools for inner in tool.inner_tools)]
 
 
+# Tools whose results are the sources an answer cites.
+SOURCE_TOOL_NAMES = frozenset(
+    {SearchTool.NAME, WebSearchTool.NAME, OpenURLTool.NAME, FILE_READER_TOOL_NAME}
+)
+
+
+def sources_unavailable(
+    results: Sequence[ToolResultMessage],
+    previous_results: Sequence[ToolResultMessage],
+) -> bool:
+    """The last step tried to reach a source and every call failed, and no source
+    tool has succeeded in this turn."""
+    return (
+        any(result.tool_name in SOURCE_TOOL_NAMES for result in previous_results)
+        and all(result.is_error for result in previous_results)
+        and not any(
+            result.tool_name in SOURCE_TOOL_NAMES and not result.is_error
+            for result in results
+        )
+    )
+
+
+def failed_tool_streak(messages: Sequence[Message]) -> int:
+    """How many of this turn's latest tool steps ended with every call failed.
+
+    A step is an assistant message with tool calls and the results that follow it.
+    """
+    streak = 0
+    step_results: list[ToolResultMessage] | None = None
+
+    def close() -> None:
+        nonlocal streak
+        if step_results:
+            streak = streak + 1 if all(r.is_error for r in step_results) else 0
+
+    for message in messages:
+        if isinstance(message, AssistantMessage) and message.tool_calls:
+            close()
+            step_results = []
+        elif isinstance(message, ToolResultMessage) and step_results is not None:
+            step_results.append(message)
+    close()
+    return streak
+
+
 def build_chat_reminder(
     context: ChatReminderContext,
     results: Sequence[ToolResultMessage],
@@ -115,6 +161,20 @@ def build_chat_reminder(
     has_history_citations: bool = False,
 ) -> str | None:
     """`results` are this turn's tool results; `previous_results` the last step's."""
+    if sources_unavailable(results, previous_results):
+        # Applies even with reminders off: the model must not present an answer
+        # as sourced when every attempt to reach a source failed.
+        return build_reminder_message(
+            reminder_text="\n\n".join(
+                text
+                for text in (SOURCES_UNAVAILABLE_REMINDER, context.persona_task_prompt)
+                if text
+            ),
+            include_citation_reminder=False,
+            include_file_reminder=False,
+            include_image_reminder=False,
+            is_last_cycle=False,
+        )
     if not enabled:
         return context.persona_task_prompt
     reminder_text = context.persona_task_prompt

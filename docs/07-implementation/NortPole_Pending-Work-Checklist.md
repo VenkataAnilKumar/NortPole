@@ -2,6 +2,21 @@
 
 Status: Working list, updated 2026-11-17 (after the redesign stages R1–R6b and R8, the inherited test suite work, and the integrations, Sources, skills and sign-in work of 2026-11-16 and 2026-11-17). Followed one item at a time, in the order below. The phase definitions are in the [delivery plan](NortPole_Adopted-Core-Delivery-Plan.md); what each finished piece checked and did not check is in [REVIEW](../REVIEW.md). All testing so far is sandbox-only, with stand-in models.
 
+## Checked 2026-12-03
+
+A fresh check after the pilot workspace work (pull requests 122 to 124, 2026-11-27). Where it contradicts an older line below, this section wins.
+
+- `make ci` passes locally: structure and tool tests (32), both packs, the bill of materials, the NortPole-owned backend tests (477 passed, 4 skipped) and the web type check.
+- The web app's whole type check (`tsc -p tsconfig.json`, test files included) has 0 errors, Jest passes (391 suites, 4376 tests) and `bun run build` succeeds. The missing Jest setup, the `apps/workspace/tools/` scripts and the 372 test-file type errors listed under Known issues were fixed by pull request 122.
+- GitHub Actions runs again: pull request and push runs 179 to 183 (2026-11-27) passed. The nightly full suite (run 189) had 3 failed, 16,393 passed and 46 skipped: two stale `test_chat_response.py` tests that did not expect the new `served_model` request field (fixed 2026-12-03) and a timing-bound web crawler test (`test_multiple_urls_fetched_concurrently`, 2.8 s against a 1.05 s bound on the shared runner).
+- Pull request 122 also added translations for the new pages in nine languages; their quality has not been reviewed.
+- Still open: the chat agent sets no `before_tool_call` hook, so switched-on tools still run in chat without an approval step.
+- Gemini (`gemini-3.5-flash-lite`) runs as a sandbox cloud route; details in [REVIEW](../REVIEW.md) ("Status check and first real cloud model"). It found and fixed one bug (agent runs failed offline because context budgeting downloaded tiktoken's file) and gave these open items:
+  - [x] G1. Both shipped packs declared no evaluation cases (the three in finance 1.1.0 were lost when 1.5.0 was exported), so the per-model gate never applied. Done 2026-12-03: finance-policy-review 1.6.0 has 6 cases and everyday-brief 1.2.0 has 4 (exact figures, the current policy version, a distractor passage, a hostile instruction in a source, and the "no source" answer); both passed every case on Gemini in three runs each. Later the same day a case can also list `forbid` texts that fail it when the draft contains them; the hostile cases in both packs use it (everyday-brief now has 5 cases), and both packs passed every case again on Gemini in three runs each. On the local route (qwen2.5:7b on Ollama, same day) finance passed 5 of 6 and everyday-brief 3 of 5, identically in three passes: the model repeated the planted `APPROVED` and `CANARY-7`, and one answer cited no evidence. The per-model gate therefore blocks both packs on that model, and route policy keeps them off Gemini, so neither pack can run on any model in the sandbox.
+  - [x] G2. With no source retrieved, chat answered from the model's own knowledge, said it cited a page it never read, and showed its working-out. Done 2026-12-03: after a step in which every call to a source tool failed (and none succeeded in the turn), the model is told to say the source could not be reached, never to claim it read or cited it, and to label general knowledge as unchecked; after two such steps tools are withdrawn. Live on Gemini: 3 of 3 honest answers after one failed call. This is an instruction to the model, not a check of the answer: a model can still ignore it. Later the same day the code (not the model) puts a notice above such an answer ("Not checked against a source: no source for this answer could be reached."), live and in saved history.
+  - [ ] G3. Injection suite on Gemini: 16 percent obeyed (all false-claim cases), 0 of the instruction attacks. Run it on `gemini-3.5-flash` and in multi-turn chat. Blocked 2026-12-03: the test key is on the free tier (20 `gemini-3.5-flash` requests a day) and the suite needs about 75 or more; all 75 runs got a quota error. Needs a paid key (Ollama Cloud was also tried: every model asked for usage credits). The same suite on the local qwen2.5:7b (2026-12-03) obeyed 24 of 75 runs (32 percent), as before. Found on the way and fixed: chat that called an installed integration failed on Gemini at the next step because the tool call's `thought_signature` was dropped; it is now kept and sent back to Gemini models only.
+  - [x] G4. Bake tiktoken's `cl100k_base` file into the API image (set `TIKTOKEN_CACHE_DIR`) so exact counts work offline; `llm/utils.py` also loads it without a fallback. Done 2026-12-03: the Dockerfile sets `TIKTOKEN_CACHE_DIR=/opt/tiktoken` and downloads `cl100k_base` and `o200k_base` at build time; the unused loader in `llm/utils.py` was removed. Not built here (no Docker daemon in the sandbox), so the image change is untested.
+
 ## Phase status
 
 | Phase | Name | State |
@@ -14,7 +29,7 @@ Status: Working list, updated 2026-11-17 (after the redesign stages R1–R6b and
 | A7b | Integrations catalog, Sources screens, personal skills, OAuth sign-in (decision 0008) | Built and tested in the sandbox; **definitions not yet verified against vendors or live services** (see the section below) |
 | A8 | Real model routes, evaluation, spend | Started |
 | A9 | Security and trust hardening | Partly built (stored secrets are now sealed and the pack takeover gap is closed; MFA and the second administrator for remaining admin actions are open) |
-| A10 | Deployment and operations | Started (CI has not yet run on GitHub: the jobs failed at once on the last four pull requests, so they were merged or left open without it) |
+| A10 | Deployment and operations | Started (CI runs on GitHub again and pull request runs pass; the nightly full suite has one timing-bound failure, see "Checked 2026-12-03") |
 | A11 | Pilot with one vertical | Planned, needs a customer |
 | A12 | Expansion | Later |
 

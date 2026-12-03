@@ -60,6 +60,7 @@ class ChatCompletionMessageToolCall(BaseModel):
     id: str
     type: Literal["function"] = "function"
     function: ResponseFunctionCall
+    extra_content: dict[str, JsonValue] | None = None
 
 
 class ChatCompletionDeltaToolCall(BaseModel):
@@ -67,6 +68,8 @@ class ChatCompletionDeltaToolCall(BaseModel):
     index: int = 0
     type: Literal["function"] = "function"
     function: ResponseFunctionCall | None = None
+    # Gemini's thought_signature; see ToolCall.extra_content.
+    extra_content: dict[str, JsonValue] | None = None
 
     @field_validator("type", mode="before")
     @classmethod
@@ -464,6 +467,7 @@ def to_assistant_message(
             arguments={},
             raw_arguments=arguments,
             arguments_complete=False,
+            extra_content=source_call.extra_content,
         )
         _finish_tool_call(call, arguments, definitions.get(call.name))
         message.content.append(call)
@@ -544,6 +548,10 @@ class MessageAccumulator:
                     arguments={},
                     raw_arguments="",
                     arguments_complete=False,
+                    extra_content=next(
+                        (part.extra_content for part in buffered if part.extra_content),
+                        None,
+                    ),
                 )
                 pending = _PendingToolCall(len(self.message.content), block)
                 self.calls[call.index] = pending
@@ -561,6 +569,8 @@ class MessageAccumulator:
                     )
                 )
             pending.finalized = False
+            if call.extra_content:
+                pending.call.extra_content = call.extra_content
             if call.function is not None:
                 fragments.append(call.function.arguments or "")
             if arguments_delta := "".join(fragments):

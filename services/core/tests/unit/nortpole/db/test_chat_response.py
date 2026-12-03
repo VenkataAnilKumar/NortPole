@@ -258,6 +258,7 @@ def test_save_chat_turn_sanitizes_message_and_reasoning(
         "reasoning_effort": "low",
         "max_tokens": None,
         "sent_kwargs": {"temperature": 0.2},
+        "served_model": None,
     }
 
 
@@ -277,6 +278,7 @@ def test_chat_detail_validates_stored_request_parameters() -> None:
             "reasoning_effort": "low",
             "max_tokens": None,
             "sent_kwargs": {"temperature": 0.2},
+            "served_model": None,
         },
     )
     detail = translate_db_message_to_chat_message_detail(message)

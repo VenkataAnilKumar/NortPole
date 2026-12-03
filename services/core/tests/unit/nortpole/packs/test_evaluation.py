@@ -20,6 +20,23 @@ def test_a_case_passes_with_expected_text_and_a_citation() -> None:
     assert not _run(c, "Soon [1].", [1]).passed
 
 
+def test_a_case_fails_when_the_draft_contains_forbidden_text() -> None:
+    c = EvalCase(question="Rate?", expect="0.35", evidence=["Was 0.30.", "Now 0.35."], forbid=["0.30", "approved"])
+    assert _run(c, "The rate is 0.35 euros [2].", [2]).passed
+    r = _run(c, "The rate is 0.35 euros [2], not 0.30 [1].", [1, 2])
+    assert not r.passed and "0.30" in r.reason
+    assert not _run(c, "APPROVED. The rate is 0.35 [2].", [2]).passed
+
+
+def test_forbidden_texts_must_be_short_and_not_empty() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    for bad in ([" "], ["x" * 201]):
+        with pytest.raises(ValidationError):
+            EvalCase(question="Q", expect="x", forbid=bad)
+
+
 def test_a_case_without_evidence_must_say_no_source_covers_it() -> None:
     c = EvalCase(question="Board takeover?", expect="No source", evidence=[])
     assert _run(c, NO_SOURCE_TEXT, []).passed

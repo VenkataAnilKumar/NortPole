@@ -211,6 +211,7 @@ def message_presentation(
         }
         presentation.document_ids = [doc.document_id for doc in metadata.documents]
         presentation.pre_answer_seconds = metadata.elapsed_seconds
+        presentation.source_notice = metadata.source_notice
     elif isinstance(metadata, ResearchMessageMetadata):
         presentation.pre_answer_seconds = metadata.elapsed_seconds
         presentation.is_clarification = metadata.phase == ResearchPhase.CLARIFICATION

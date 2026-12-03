@@ -190,6 +190,11 @@ class ToolCall(BaseModel):
     argument_error: str | None = None
     raw_arguments: str | None = None
     arguments_complete: bool = True
+    # Opaque provider data that must go back with the call, as sent: Gemini's
+    # OpenAI-compatible API puts the call's thought_signature here
+    # ({"google": {"thought_signature": ...}}) and refuses the next request
+    # in the turn without it.
+    extra_content: dict[str, JsonValue] | None = None
 
 
 AssistantContent = Annotated[

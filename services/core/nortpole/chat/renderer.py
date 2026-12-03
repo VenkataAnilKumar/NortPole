@@ -222,6 +222,10 @@ class MessageRenderer:
                     final_documents=self.documents,
                     pre_answer_processing_seconds=self.settings.pre_answer_seconds,
                 )
+                if self.settings.source_notice:
+                    notice = self.settings.source_notice + "\n\n"
+                    self.answer = notice + self.answer
+                    text = notice + text
             result.append(packets.Packet(placement=self._answer_placement, obj=start))
         if self.settings.mode == PresentationMode.PLAN:
             delta: packets.PacketObj = packets.DeepResearchPlanDelta(content=text)

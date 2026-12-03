@@ -33,6 +33,8 @@ class ToolCall(BaseModel):
     type: Literal["function"] = "function"
     id: str
     function: RequestFunctionCall
+    # Sent back only to Gemini; see app ToolCall.extra_content.
+    extra_content: dict[str, JsonValue] | None = None
 
 
 # Message types
@@ -125,7 +127,11 @@ def serialize_request(
                 )
             )
         else:
-            messages.append(format_provider_message(message))
+            messages.append(
+                format_provider_message(
+                    message, replay_extra_content=_replays_extra_content(config)
+                )
+            )
     if model_needs_formatting_reenabled(config.model_name, config.deployment_name):
         for index, message in enumerate(messages):
             if isinstance(message, SystemMessage):
@@ -153,7 +159,15 @@ def merge_leading_system_messages(
     return [SystemMessage(content="\n\n".join(contents)), *messages[leading:]], prefix
 
 
-def format_provider_message(message: app.Message) -> ChatCompletionMessage:
+def _replays_extra_content(config: LLMConfig) -> bool:
+    """Gemini wants its tool calls' extra_content back; other providers may refuse
+    an unknown field, for example after the model is switched mid-conversation."""
+    return "gemini" in config.model_name.lower()
+
+
+def format_provider_message(
+    message: app.Message, *, replay_extra_content: bool = False
+) -> ChatCompletionMessage:
     """Serialize message content, replaying thinking only when provider signatures exist."""
     if isinstance(message, app.SystemMessage):
         return SystemMessage(content=message.content)
@@ -169,6 +183,7 @@ def format_provider_message(message: app.Message) -> ChatCompletionMessage:
                     function=RequestFunctionCall(
                         name=call.name, arguments=json.dumps(call.arguments)
                     ),
+                    extra_content=call.extra_content if replay_extra_content else None,
                 )
                 for call in message.tool_calls
             ]

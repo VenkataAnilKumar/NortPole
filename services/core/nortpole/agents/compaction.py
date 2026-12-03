@@ -1,16 +1,17 @@
 """Build bounded model context without changing recorded execution output."""
 
-from collections.abc import Callable, Mapping
+import os
+from collections.abc import Callable, Collection, Mapping
 from functools import lru_cache
 from time import monotonic
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from tiktoken import Encoding
-
+from typing import Protocol
 
 from nortpole.agents.execution_records import completed_tool_call_ids
-from nortpole.agents.models import CompactionCheckpoint, CompactionMetadata, ContextBudget
+from nortpole.agents.models import (
+    CompactionCheckpoint,
+    CompactionMetadata,
+    ContextBudget,
+)
 from nortpole.configs.model_configs import GEN_AI_INPUT_TOKEN_SAFETY_MARGIN
 from nortpole.llm.interfaces import LLM, GenerationContext
 from nortpole.llm.models import (
@@ -27,6 +28,9 @@ from nortpole.llm.models import (
 )
 from nortpole.prompts.compression_prompts import AGENT_COMPACTION_PROMPT
 from nortpole.tracing.flows import LLMFlow
+from nortpole.utils.logger import setup_logger
+
+logger = setup_logger()
 
 COMPACTION_TRIGGER_RATIO = 0.85
 RECENT_CONTEXT_RATIO = 0.2
@@ -45,11 +49,75 @@ class CheckpointMismatchError(ValueError):
     """The compaction checkpoint belongs to different source history."""
 
 
-@lru_cache(maxsize=1)
-def _encoder() -> "Encoding":
-    import tiktoken
+class _Encoding(Protocol):
+    def encode(
+        self, text: str, *, disallowed_special: Collection[str] = ...
+    ) -> list[int]: ...
 
-    return tiktoken.get_encoding("cl100k_base")
+    def decode_bytes(self, tokens: list[int]) -> bytes: ...
+
+
+class ApproximateEncoding:
+    """Offline stand-in for tiktoken: one token per up to four characters.
+
+    Stateless and reversible: each token packs its characters' code points
+    (21 bits each) and the chunk length, so decoding never needs a table and
+    never splits a character. Counts are estimates, which context budgeting
+    allows for with its safety margin.
+    """
+
+    _CHUNK = 4
+    _BITS = 21
+
+    def encode(
+        self,
+        text: str,
+        *,
+        disallowed_special: Collection[str] = (),  # noqa: ARG002 - tiktoken's signature
+    ) -> list[int]:
+        tokens = []
+        for start in range(0, len(text), self._CHUNK):
+            chunk = text[start : start + self._CHUNK]
+            value = 0
+            for index, char in enumerate(chunk):
+                value |= ord(char) << (self._BITS * index)
+            tokens.append((value << 2) | (len(chunk) - 1))
+        return tokens
+
+    def decode_bytes(self, tokens: list[int]) -> bytes:
+        mask = (1 << self._BITS) - 1
+        chars: list[str] = []
+        for token in tokens:
+            value = token >> 2
+            chars.extend(
+                chr((value >> (self._BITS * index)) & mask)
+                for index in range((token & 3) + 1)
+            )
+        return "".join(chars).encode("utf-8")
+
+
+@lru_cache(maxsize=1)
+def _encoder() -> _Encoding:
+    """tiktoken's cl100k_base, or the approximate encoding when it cannot load.
+
+    tiktoken downloads its encoding file on first use, so an install without
+    outbound internet (NORTPOLE_OFFLINE_TOKENIZER=true) uses the approximate
+    encoding directly instead of failing every agent run.
+    """
+    if os.environ.get("NORTPOLE_OFFLINE_TOKENIZER", "").lower() == "true":
+        return ApproximateEncoding()
+    try:
+        import tiktoken
+
+        return tiktoken.get_encoding("cl100k_base")
+    except Exception as error:
+        logger.warning(
+            "Could not load the cl100k_base encoding (%s); using approximate "
+            "token counts. Set NORTPOLE_OFFLINE_TOKENIZER=true to skip the "
+            "download attempt.",
+            error,
+        )
+        return ApproximateEncoding()
 
 
 def count_tokens(text: str, *, cached_counts: Mapping[str, int] | None = None) -> int:

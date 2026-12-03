@@ -13,7 +13,10 @@ RUN useradd --create-home --uid 10001 nortpole
 COPY --from=build /opt/venv /opt/venv
 WORKDIR /app
 COPY --chown=nortpole:nortpole . .
-ENV PATH=/opt/venv/bin:$PATH PYTHONPATH=/app PYTHONUNBUFFERED=1
+ENV PATH=/opt/venv/bin:$PATH PYTHONPATH=/app PYTHONUNBUFFERED=1 TIKTOKEN_CACHE_DIR=/opt/tiktoken
+# tiktoken downloads its encoding files on first use; bake them in so agent context budgeting counts exactly with no
+# outbound internet (without them it falls back to an estimate; see nortpole/agents/compaction.py).
+RUN python -c "import tiktoken; [tiktoken.get_encoding(n) for n in ('cl100k_base', 'o200k_base')]"
 USER nortpole
 # Tokenizers baked into the image, so token counting works with no outbound internet. The default tokenizer
 # (chat token counting and the fallback) loads without a revision; the default embedding model's tokenizer loads
