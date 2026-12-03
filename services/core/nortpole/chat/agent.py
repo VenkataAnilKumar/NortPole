@@ -39,7 +39,9 @@ from nortpole.chat.models import (
 from nortpole.chat.prompt_utils import (
     build_chat_prompt,
     callable_tools,
+    failed_tool_streak,
     prepare_prompt,
+    sources_unavailable,
 )
 from nortpole.chat.tool_results import (
     merged_chat_files,
@@ -76,6 +78,9 @@ from nortpole.tools.tool_implementations.search.search_tool import (
 from nortpole.tools.tool_implementations.web_search.utils import extract_url_snippet_map
 from nortpole.tracing.flows import LLMFlow
 
+
+# Tool steps in a row whose every call failed before tools are withdrawn for the turn.
+MAX_FAILED_TOOL_STEPS = 2
 
 class ChatAgent(Agent, RestorableFeature):
     """Chat step preparation and result handling for the shared runtime."""
@@ -353,7 +358,12 @@ class ChatAgent(Agent, RestorableFeature):
         available_tool_names = {
             tool.name for tool in callable_tools(self.application_tools)
         }
-        if state.step.is_last:
+        if state.step.is_last or (
+            failed_tool_streak(state.messages) >= MAX_FAILED_TOOL_STEPS
+            and sources_unavailable(results, previous.tool_results if previous else [])
+        ):
+            # Out of steps, or every recent attempt to reach a source failed:
+            # the model answers now (and says it found nothing) instead of retrying.
             tool_choice = ToolChoiceOptions.NONE
             allowed_tool_names = frozenset()
             available_tool_names = set()
