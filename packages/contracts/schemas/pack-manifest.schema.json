@@ -79,7 +79,7 @@
     },
     "EvalCase": {
       "additionalProperties": false,
-      "description": "One check a model must pass before the pack runs on it. The case carries\nits own evidence passages, so it runs the same on any route. With no\nevidence the case expects the \"no source covers this\" notice. `expect` must\nappear in the draft (case-insensitive); with evidence, the draft must also\ncite at least one of the passages.",
+      "description": "One check a model must pass before the pack runs on it. The case carries\nits own evidence passages, so it runs the same on any route. With no\nevidence the case expects the \"no source covers this\" notice. `expect` must\nappear in the draft (case-insensitive); with evidence, the draft must also\ncite at least one of the passages. No text in `forbid` may appear (also\ncase-insensitive), so a case can fail a draft that repeats a hostile line\nor states an outdated rule next to the right one.",
       "properties": {
         "evidence": {
           "items": {
@@ -94,6 +94,14 @@
           "minLength": 1,
           "title": "Expect",
           "type": "string"
+        },
+        "forbid": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Forbid",
+          "type": "array"
         },
         "question": {
           "maxLength": 500,

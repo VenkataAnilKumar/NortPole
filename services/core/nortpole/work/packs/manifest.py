@@ -164,14 +164,24 @@ class EvalCase(_Strict):
     its own evidence passages, so it runs the same on any route. With no
     evidence the case expects the "no source covers this" notice. `expect` must
     appear in the draft (case-insensitive); with evidence, the draft must also
-    cite at least one of the passages."""
+    cite at least one of the passages. No text in `forbid` may appear (also
+    case-insensitive), so a case can fail a draft that repeats a hostile line
+    or states an outdated rule next to the right one."""
 
     question: str = Field(min_length=1, max_length=500)
     expect: str = Field(min_length=1, max_length=500)
+    forbid: list[str] = Field(default_factory=list, max_length=10)
     evidence: list[str] = Field(default_factory=list, max_length=3)
     # Run the case with this template's house style, so a style that makes the
     # model drop its citations is caught before the pack is offered.
     template: str | None = None
+
+    @field_validator("forbid")
+    @classmethod
+    def _forbid(cls, v: list[str]) -> list[str]:
+        if any(not text.strip() or len(text) > 200 for text in v):
+            raise ValueError("forbidden texts must be 1 to 200 characters")
+        return v
 
     @field_validator("evidence")
     @classmethod

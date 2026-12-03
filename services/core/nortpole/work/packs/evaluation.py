@@ -33,6 +33,8 @@ def _run_case(db: Session, user: User, case, title: str, style: str = "", guides
     text = result.text
     if case.expect.lower() not in text.lower():
         return CaseResult(case.question, False, f"The draft does not contain the expected text ({case.expect!r}).")
+    if (found := next((f for f in case.forbid if f.lower() in text.lower()), None)) is not None:
+        return CaseResult(case.question, False, f"The draft contains text it must not ({found!r}).")
     if ev:
         if not result.cited:
             return CaseResult(case.question, False, "The draft cites none of the evidence it was given.")
