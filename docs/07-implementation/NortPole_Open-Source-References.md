@@ -137,6 +137,24 @@ The adaptation above is our proposal, not a claim about Pokee's internal system.
 
 The [commercial reference review](NortPole_Commercial_Reference_Research.md) evaluates Temporal, Langfuse, LiteLLM, Qdrant, Infisical, Appsmith, E2B, Dify, n8n and Airbyte against named adoption evidence and product-module relevance. It records source-license boundaries and maps each study to an NortPole design question. Temporal and LiteLLM were already mentioned in earlier research. All entries remain reference only. This review adds research candidates to the documentation. The downloaded-source manifest continues to describe only existing local snapshots.
 
+## Agent workspace review — 2026-12-22
+
+[LobeHub](https://github.com/lobehub/lobehub) 2.3.11 (commit `e95dd983`) was read for its agents and marketplace. This was a reading of code and documentation, not a hands-on test, a security audit or a legal opinion.
+
+| What it does | What NortPole takes from it, as an idea | Plan step |
+| --- | --- | --- |
+| A separate checker agent judges each requirement against the finished work | Check each claim against its cited source | 1 |
+| Failed checks start a repair, with a limit on rounds | Send failed sentences back to the drafter | 2 |
+| One click makes a private copy of a listed agent | Make my own copy | 3 |
+| Listing pages with versions, categories and use | Agent page and catalog | 4, 5 |
+| An agent can be set up by describing it | Build an agent by describing it | 6 |
+| Public listings of agents, skills and tool servers, served by a hosted service that is not in the repository | A company marketplace with signed publishers instead | 7 |
+| Groups of agents led by a supervising model | Fixed teams run by code instead | 8 |
+
+**License.** The `LICENSE` file is the LobeHub Community License: Apache 2.0 with added conditions, one of which requires a commercial license to develop and distribute a derivative work. The root `package.json` says MIT, which conflicts with it. Treat the `LICENSE` file as the one that applies unless the producer confirms otherwise in writing. No code, prompt text or assets are copied into NortPole.
+
+The resulting work is in the [agent quality and catalog plan](NortPole_Agent-Quality-and-Catalog-Plan.md).
+
 ## Layer mapping
 
 Use the [canonical engineering layer map](../06-technical/NortPole_System-Architecture.md#ten-engineering-layers) when recording what an upstream reference teaches. Reference work does not select a production dependency.
