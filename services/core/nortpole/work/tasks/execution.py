@@ -31,8 +31,8 @@ from nortpole.work.tasks.api import PLAN_CRASHED, _enforce_pack_requirements, _m
 from nortpole.work.tasks import checker, checking
 from nortpole.work.tasks.claims import split_claims
 from nortpole.work.tasks.drafter import draft_answer
-from nortpole.work.tasks.evidence import gather_evidence, gather_trigger_evidence
-from nortpole.work.tasks.export import draft_fingerprint
+from nortpole.work.tasks.evidence import Evidence, gather_evidence, gather_trigger_evidence
+from nortpole.work.tasks.export import draft_fingerprint, recheck_sources
 from nortpole.work.tasks.models import NortPoleTask
 from nortpole.work.tasks.relevance import filter_relevant
 from nortpole.work.tasks.states import TaskAction, TaskState
@@ -82,12 +82,19 @@ def _finish(db: Session, job: Job, user: User, action: TaskAction, **values: Any
         logger.info("dropped the result of a plan or run that was cancelled or replaced task_id=%s", job.id)
 
 
+def _stored(e: Evidence, n: int) -> dict[str, Any]:
+    """A source as kept with the draft, with the passage as the model saw it, so a reviewer can check a claim against it."""
+    return {"n": n, "doc_id": e.doc_id, "title": e.title, "link": e.link, "passage": neutralize_passage(e.passage, 1200),
+            "flagged": looks_like_instructions(e.passage)}
+
+
 def _draft(db: Session, job: Job, task: NortPoleTask, user: User) -> dict[str, Any]:
     """The run itself. Returns the values that make the draft."""
     from nortpole.work.packs.agents import agent_for, planned_searches, run_searches
     from nortpole.work.packs.guidance import guides_for, style_for
 
     agent = agent_for(db, task.pack_id, task.pack_version, task.pack_template)
+    found: list[Evidence] = []
     if task.knowledge_trigger is not None:
         evidence = gather_trigger_evidence(db, user, task.knowledge_trigger)
         guides = guides_for(db, task.pack_id, task.pack_version, task.pack_template)
@@ -108,7 +115,8 @@ def _draft(db: Session, job: Job, task: NortPoleTask, user: User) -> dict[str, A
                      resource_type="task", resource_id=str(task.id))
     else:
         question = f"{task.title}\n{task.request}"
-        evidence = filter_relevant(db, user, task.request, gather_evidence(db, user, question))
+        found = gather_evidence(db, user, question)
+        evidence = filter_relevant(db, user, task.request, found)
         guides = guides_for(db, task.pack_id, task.pack_version, task.pack_template)
     style = style_for(db, task.pack_id, task.pack_version, task.pack_template)
     _step(db, job, DRAFTING)
@@ -119,13 +127,11 @@ def _draft(db: Session, job: Job, task: NortPoleTask, user: User) -> dict[str, A
         claims = [{"i": 0, "text": result.text, "cites": [], "status": "notice", "decision": None}]
     else:
         claims = split_claims(result.text)
-    sources = [
-        {"n": e.n, "doc_id": e.doc_id, "title": e.title, "link": e.link, "cited": e.n in result.cited,
-         # The passage as the model saw it, so a reviewer can check a claim against it.
-         "passage": neutralize_passage(e.passage, 1200),
-         "flagged": looks_like_instructions(e.passage)}
-        for e in evidence
-    ]
+    sources = [{**_stored(e, e.n), "cited": e.n in result.cited} for e in evidence]
+    # Kept for the check only: a passage left out as not relevant may contradict one that was used.
+    kept = {e.doc_id for e in evidence}
+    left_out = [_stored(e, n) for n, e in enumerate((e for e in found if e.doc_id not in kept), start=len(evidence) + 1)]
+    checked = checker.mode() != "off" and bool(sources)
     if result.removed_citations:
         logger.info("task run removed %s citation(s) to sources not provided task_id=%s", result.removed_citations, job.id)
     fingerprint = draft_fingerprint(result.text, sources, claims)
@@ -134,7 +140,7 @@ def _draft(db: Session, job: Job, task: NortPoleTask, user: User) -> dict[str, A
         draft_claims=claims, draft_hash=fingerprint, draft_version=1,
         draft_versions=[{"v": 1, "by": "model", "text": result.text, "hash": fingerprint,
                          "at": datetime.datetime.now(datetime.timezone.utc).isoformat()}],
-        draft_check=None, approved_hash=None, approved_at=None,
+        draft_check=checking.new_record(left_out) if checked else None, approved_hash=None, approved_at=None,
     )
 
 
@@ -246,9 +252,9 @@ class TaskRuns(_TaskJobs):
 
     def _work(self, db: Session, job: Job, task: NortPoleTask, user: User) -> None:
         values = _draft(db, job, task, user)
-        if checker.mode() != "off" and values["draft_sources"]:
+        if values["draft_check"]:
             # An empty heartbeat queues the check; this thread or another takes it next.
-            _finish(db, job, user, TaskAction.DRAFT_WRITTEN, run_heartbeat_at=None, **{**values, "draft_check": checking.new_record()})
+            _finish(db, job, user, TaskAction.DRAFT_WRITTEN, run_heartbeat_at=None, **values)
         else:
             _finish(db, job, user, TaskAction.DRAFT_DONE, **values)
 
@@ -273,7 +279,9 @@ class CheckRuns(_TaskJobs):
             if not _touch(db, job, self.state, draft_check=record):
                 raise _Replaced
 
-        record = checking.run(db, user, task.draft_claims, task.draft_sources, task.draft_check, save)
+        # A left-out passage that the owner has lost since is dropped for good: it is neither sent nor shown again.
+        known = checking.without_closed(task.draft_check, recheck_sources(db, user, checking.left_out(task.draft_check)).open_doc_ids)
+        record = checking.run(db, user, task.draft_claims, task.draft_sources, known, save)
         _finish(db, job, user, TaskAction.CHECK_DONE, draft_check=record)
 
     def _fail(self, db: Session, job: Job, user: User, message: str) -> None:

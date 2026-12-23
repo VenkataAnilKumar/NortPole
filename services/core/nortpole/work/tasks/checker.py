@@ -71,7 +71,7 @@ SOURCES_PROMPT = (
     "Then answer whether both statements can be true at the same time: yes or no. It is no when they give a different number, date, time, "
     "limit, person or rule for the same matter, or when one demands something that the other says is not needed or not allowed. "
     "If the two passages deal with different matters, leave both quotes empty and answer yes. "
-    'Answer with JSON only, one entry for every pair: {"pairs": [{"a": 1, "quote_a": "...", "b": 2, "quote_b": "...", "both_true": "yes"}]}'
+    'Answer with JSON only, one entry for every pair: {"pairs": [{"a": "A", "quote_a": "...", "b": "B", "quote_b": "...", "both_true": "yes"}]}'
 )
 
 
@@ -118,16 +118,28 @@ def to_check(claims: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
     return [c for c in claims or [] if c["status"] == "supported" and c.get("decision") != REMOVE]
 
 
-def _passages(sources: list[dict[str, Any]]) -> str:
+def _letter(n: int) -> str:
+    return chr(ord("A") + n - 1)
+
+
+def _passages(sources: list[dict[str, Any]], name: Callable[[int], str] = str) -> str:
     return "\n".join(
-        f"Passage {s['n']}, {neutralize_title(s.get('title') or '')}: {SOURCE_OPEN} {s['n']}>> "
+        f"Passage {name(s['n'])}, {neutralize_title(s.get('title') or '')}: {SOURCE_OPEN} {name(s['n'])}>> "
         f"{neutralize_passage(s.get('passage') or '', 1200)} <<{SOURCE_CLOSE}" for s in sources
     )
 
 
+def _joined(items: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Small models may write the same list twice in one object, one part each. Plain JSON reading keeps only the last."""
+    out: dict[str, Any] = {}
+    for k, v in items:
+        out[k] = out[k] + v if isinstance(v, list) and isinstance(out.get(k), list) else v
+    return out
+
+
 def _object(text: str, key: str) -> list[dict[str, Any]]:
     start, end = text.find("{"), text.rfind("}")
-    value = json.loads(text[start:end + 1]) if start >= 0 else None
+    value = json.loads(text[start:end + 1], object_pairs_hook=_joined) if start >= 0 else None
     rows = value.get(key) if isinstance(value, dict) else None
     if not isinstance(rows, list):
         raise ValueError("no usable answer")
@@ -212,13 +224,28 @@ def check_claims(model: _Model | None, claims: list[dict[str, Any]], sources: li
     return out
 
 
-def compare_sources(model: _Model, sources: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], bool]:
-    """Where two sources disagree, with the words of both, and whether every pair got a usable answer. Raises when there is none."""
-    by_n = {s["n"]: s for s in sources}
-    open_pairs = set(combinations(sorted(by_n), 2))
+def compare_sources(model: _Model, sources: list[dict[str, Any]], extra: dict[str, Any] | None = None) -> tuple[list[dict[str, Any]], bool]:
+    """Where two sources disagree, with the words of both, and whether every pair got a usable answer. Raises when there is none.
+    With `extra`, only that passage is compared, with each of the sources.
+
+    A small model takes a number in a title ("Policy 4") for the name of the passage. So passages go by letter, the pairs
+    are spelled out, and a passage that is named otherwise is recognised by its words, if no other passage has them."""
+    by_n = {s["n"]: s for s in [*sources, *([extra] if extra else [])]}
+    open_pairs = {(min(s["n"], extra["n"]), max(s["n"], extra["n"])) for s in sources} if extra else set(combinations(sorted(by_n), 2))
+    by_letter = {_letter(n): n for n in by_n}
+    pairs = ", ".join(f"{_letter(a)} and {_letter(b)}" for a, b in sorted(open_pairs))
+
+    def passage(name: Any, quote: Any) -> int | None:
+        if (n := by_letter.get(str(name).strip().upper())) is not None:
+            return n
+        having = [n for n, s in by_n.items() if find_quote(str(quote or ""), [s])]
+        return having[0] if len(having) == 1 else None
+
+    text = f"{_passages(list(by_n.values()), _letter)}\n\nCompare only these pairs: {pairs}"
     out: list[dict[str, Any]] = []
-    for row in _object(model.ask(SOURCES_PROMPT, _passages(sources), 200 + 120 * len(open_pairs)), "pairs"):
-        a, b, answer = _whole(row.get("a")), _whole(row.get("b")), str(row.get("both_true")).strip().lower()
+    for row in _object(model.ask(SOURCES_PROMPT, text, 200 + 120 * len(open_pairs)), "pairs"):
+        a, b = passage(row.get("a"), row.get("quote_a")), passage(row.get("b"), row.get("quote_b"))
+        answer = str(row.get("both_true")).strip().lower()
         if a is None or b is None or (min(a, b), max(a, b)) not in open_pairs:
             continue
         if answer in ("no", "false"):

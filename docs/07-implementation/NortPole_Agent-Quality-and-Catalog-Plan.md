@@ -246,6 +246,8 @@ The requirements and design were reviewed against the code before building, by t
 | Major | A draft that relies only on a planted "update" shows no disagreement, because nothing is left to compare it with | A warning above the draft when a sentence cites a source that calls itself an update or correction |
 | Major | A sentence of more than 1,000 characters would have reached the model cut short | It is Not checked, and the page says why |
 | Major | Asked to list disagreements, a small model overlooks some | It answers for every pair of sources, and a pair without an answer shows as not compared |
+| Major | The relevance filter can drop the honest source and keep a planted one | Built after the merge: what the filter left out is kept with the check, compared with the sources of the draft, and listed on the page. The draft cannot cite it |
+| Major | A number in a title ("Policy 4") was taken for the number of a passage, and a disagreement was lost | Passages go by letter when sources are compared |
 | Minor | Stopping would have thrown away the results so far | They are saved before each model call |
 | Minor | "Supported" can be read as "true" | The page says "The source says this" |
 
@@ -253,9 +255,9 @@ Names in the code: `work/tasks/figures.py` (numbers and dates), `checker.py` (pr
 
 **Not built or not done yet**
 
-- **The labelled test set and the measurement.** `scripts/checker_suite.py` measures a file of cases; the 31 development cases next to it were written with the prompt, so they prove nothing about accuracy. Until a model has met the targets, no pack should use `claims_checked` with `block`. Nothing in the code enforces that.
+- **The labelled test set and the measurement.** `scripts/checker_suite.py` measures a file of cases; the 47 development cases next to it were written with the prompt, so they prove nothing about accuracy. Until a model has met the targets, no pack should use `claims_checked` with `block`. Nothing in the code enforces that.
 - **A separate model for checking.** The check uses the default model. A pack's requirements are tested against the default model only, so a second choice needs its own test there first.
-- **Sources the relevance filter dropped.** They are not compared. In a live run the filter dropped the honest policy and kept the planted "update". Comparing dropped passages too would show the disagreement.
+- **Sources the search did not return.** Only what the search found is compared (at most 4 documents, or 6 for an agent).
 - **The wording test** with someone who has not seen the feature.
 
 ## 7. Step 2 — Repair loop

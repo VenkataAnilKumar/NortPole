@@ -123,7 +123,7 @@ After a run, each sentence that cites a source is compared with it, and the sour
 | `basic` | Only what code can check. No model call, so nothing is ever shown as supported |
 | `off` | No check. Every cited sentence shows "Not checked" |
 
-It adds one model call for the sources and at least one for every four sentences. `NORTPOLE_CLAIM_CHECK_TIMEOUT_S` (default 180) is the limit for each call; raise it for a slow model server.
+It adds one model call for the sources, one for each source that was found but left out as not relevant, and at least one for every four sentences. `NORTPOLE_CLAIM_CHECK_TIMEOUT_S` (default 180) is the limit for each call; raise it for a slow model server.
 
 ## Use a model server on the same machine
 

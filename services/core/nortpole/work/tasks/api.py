@@ -157,6 +157,18 @@ def _withheld_count(t: NortPoleTask) -> int:
     return recheck_sources(db, owner, t.draft_sources).withheld
 
 
+def _open_check(t: NortPoleTask) -> dict | None:
+    """The check without left-out passages that the owner can no longer open. Looked up on every view, like the sources."""
+    from sqlalchemy.orm import object_session
+
+    if not (left := checking.left_out(t.draft_check)):
+        return t.draft_check
+    db = object_session(t)
+    owner = db.get(User, t.owner_id) if db is not None else None
+    open_ids = recheck_sources(db, owner, left).open_doc_ids if db is not None and owner is not None else []
+    return checking.without_closed(t.draft_check, open_ids)
+
+
 def _view(t: NortPoleTask) -> TaskView:
     data = t.as_dict()
     if (n := _withheld_count(t)):
@@ -169,7 +181,7 @@ def _view(t: NortPoleTask) -> TaskView:
         )
     else:
         data["draft_claims"] = claims = checking.with_results(t.draft_claims, t.draft_sources, t.draft_check)
-        data["draft_check"] = checking.public(t.draft_check)
+        data["draft_check"] = checking.public(_open_check(t))
         if t.review_rules and t.state in (TaskState.DRAFT_READY.value, TaskState.APPROVED.value):
             from nortpole.work.packs.review_rules import evaluate
 

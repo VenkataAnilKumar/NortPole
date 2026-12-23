@@ -5,6 +5,8 @@ Stored on the task as `draft_check`:
   conflicts    [{"a", "quote_a", "b", "quote_b"}], where two sources disagree
   compared     whether every pair of sources was compared: "yes", "no", or "one_source" when there was nothing to compare
   corrections  numbers of the sources that call themselves an update or correction
+  left_out     passages that the search found and the relevance check left out, numbered after the sources. The draft was not
+               written from them and cannot cite them; they are here because one may contradict a source the draft does use
   model, route, at, error, repeat
 """
 
@@ -30,13 +32,28 @@ Record = dict[str, Any]
 _NOT_RUN = {"result": checker.NOT_CHECKED, "reason": "not_run", "source": None, "quote": None, "figures": []}
 
 
-def new_record() -> Record:
-    return {"results": {}, "conflicts": [], "compared": "no", "corrections": [], "model": None, "route": None, "at": None, "error": None, "repeat": False}
+def new_record(left_out: Claims = None) -> Record:
+    return {"results": {}, "conflicts": [], "compared": "no", "corrections": [], "left_out": left_out or [], "model": None, "route": None, "at": None, "error": None, "repeat": False}
 
 
 def repeat(record: Record | None) -> Record:
     """The record to start from when the owner asks again: what is known stays."""
     return {**new_record(), **(record or {}), "error": None, "repeat": True}
+
+
+def left_out(record: Record | None) -> list[dict[str, Any]]:
+    return (record or {}).get("left_out") or []
+
+
+def without_closed(record: Record | None, open_ids: list[str]) -> Record | None:
+    """The record without the left-out passages that the owner can no longer open, and without their words in a disagreement.
+    Losing one does not hide the draft, which was not written from it."""
+    closed = {s["n"] for s in left_out(record) if s["doc_id"] not in open_ids}
+    if not record or not closed:
+        return record
+    return {**record, "left_out": [s for s in left_out(record) if s["n"] not in closed],
+            "corrections": [n for n in record["corrections"] if n not in closed],
+            "conflicts": [c for c in record["conflicts"] if not closed & {c["a"], c["b"]}]}
 
 
 def is_repeat(record: Record | None) -> bool:
@@ -70,18 +87,52 @@ def _open_claims(claims: Claims, sources: Claims, record: Record | None) -> list
             and result_of(c, sources, record)["result"] == checker.NOT_CHECKED]
 
 
+def _can_compare(sources: Claims, record: Record | None) -> bool:
+    return bool(sources) and len(sources) + len(left_out(record)) > 1
+
+
 def missing(claims: Claims, sources: Claims, record: Record | None) -> bool:
     """Whether another check could find out more."""
     if checker.mode() != "full":  # without a model, one look at a sentence is all there is
         return any(result_of(c, sources, record) is _NOT_RUN for c in _open_claims(claims, sources, record))
-    return bool(_open_claims(claims, sources, record)) or (len(sources or []) > 1 and (record or {}).get("compared") != "yes")
+    return bool(_open_claims(claims, sources, record)) or (_can_compare(sources, record) and (record or {}).get("compared") != "yes")
+
+
+def _compare(model: Any, sources: list[dict[str, Any]], record: Record, save: Callable[[Record], None]) -> None:
+    """Compare the sources with each other, then each left-out passage with the sources. Like a claim, a comparison without
+    a usable answer gets a second and last try; after two calls that failed outright, the rest is not attempted."""
+    todo: list[dict[str, Any] | None] = [*([None] if len(sources) > 1 else []), *left_out(record)]
+    failed = 0
+    for _ in range(2):
+        again = []
+        for extra in todo:
+            save(record)
+            try:
+                found, complete = checker.compare_sources(model, sources, extra)
+            except Exception as e:
+                logger.warning("claim check: the sources could not be compared (%s)", type(e).__name__)
+                failed += 1
+                if failed == 2:
+                    return
+                again.append(extra)
+                continue
+            # A later try adds to what an earlier one found; it never takes a warning away.
+            known = {frozenset((c["a"], c["b"])) for c in found}
+            record["conflicts"] = found + [c for c in record["conflicts"] if frozenset((c["a"], c["b"])) not in known]
+            if not complete:
+                logger.warning("claim check: not every pair of sources got a usable answer")
+                again.append(extra)
+        todo = again
+        if not todo:
+            record["compared"] = "yes"
+            return
 
 
 def run(db: Session, user: User, claims: Claims, sources: Claims, record: Record | None, save: Callable[[Record], None]) -> Record:
     """Fill in what is missing. `save` is called before each model call with what is known so far, and may raise to stop."""
     sources = sources or []
     record = {**new_record(), **(record or {}), "error": None}
-    record["corrections"] = [s["n"] for s in sources if checker.calls_itself_a_correction(s)]
+    record["corrections"] = [s["n"] for s in [*sources, *left_out(record)] if checker.calls_itself_a_correction(s)]
     todo = _open_claims(claims, sources, record)
     model = None
     if checker.mode() == "full" and missing(claims, sources, record):
@@ -90,23 +141,10 @@ def run(db: Session, user: User, claims: Claims, sources: Claims, record: Record
         except NortPoleError as e:  # the route policy said no: what code can check is still checked
             record["error"] = e.detail
 
-    if len(sources) < 2:
+    if not _can_compare(sources, record):
         record["compared"] = "one_source"
     elif model is not None and record["compared"] != "yes":
-        for _ in range(2):  # like a claim, a comparison without a usable answer gets a second and last try
-            save(record)
-            try:
-                found, complete = checker.compare_sources(model, sources)
-            except Exception as e:
-                logger.warning("claim check: the sources could not be compared (%s)", type(e).__name__)
-                continue
-            # A later try adds to what an earlier one found; it never takes a warning away.
-            known = {(c["a"], c["b"]) for c in found}
-            record["conflicts"] = found + [c for c in record["conflicts"] if (c["a"], c["b"]) not in known]
-            if complete:
-                record["compared"] = "yes"
-                break
-            logger.warning("claim check: not every pair of sources got a usable answer")
+        _compare(model, sources, record, save)
 
     def add(results: dict[str, dict[str, Any]]) -> None:
         record["results"] = {**record["results"], **results}

@@ -9,8 +9,18 @@ import pytest
 from sqlalchemy import select, text
 
 from nortpole.db.engine.sql_engine import get_session_with_current_tenant
-from nortpole.db.enums import Permission
-from nortpole.db.models import User
+from nortpole.db.enums import AccessType, Permission
+from nortpole.db.models import (
+    Connector,
+    ConnectorCredentialPair,
+    Credential,
+    Document,
+    DocumentByConnectorCredentialPair,
+    User,
+    User__UserGroup,
+    UserGroup,
+    UserGroup__CCPairDataAccess,
+)
 from nortpole.error_handling.error_codes import NortPoleErrorCode
 from nortpole.error_handling.exceptions import NortPoleError
 from nortpole.governance.route_policy.audit import NortPoleAuditEvent
@@ -23,6 +33,7 @@ from nortpole.work.tasks.models import NortPoleTask
 from nortpole.work.tasks.planner import PlanResult
 from nortpole.work.tasks.states import TaskState
 from tests.nortpole_integration._runs import plan_to_end, start_run
+from tests.nortpole_integration.test_group_access import _doc, _source
 from tests.nortpole_integration.test_tasks_flow import _up
 
 pytestmark = pytest.mark.skipif(not _up(), reason="needs Postgres with the task table")
@@ -43,7 +54,7 @@ class Model:
         self.calls.append(prompt)
         self.before(len(self.calls))
         if system == checker.SOURCES_PROMPT:
-            return json.dumps({"pairs": [{**CONFLICT, "both_true": "no"}]})
+            return json.dumps({"pairs": [{**CONFLICT, "a": "A", "b": "B", "both_true": "no"}]})
         rows = []
         for n, said in re.findall(r"^Statement (\d+): (.*)$", prompt, re.MULTILINE):
             result, quote = next((v for k, v in ANSWERS.items() if k in said), ("not_supported", ""))
@@ -272,3 +283,82 @@ def test_the_finished_notice_is_sent_once(owner) -> None:  # type: ignore[no-unt
         t = api.edit_ready_draft(t.id, api.DraftEdit(version=t.version, text="New words [1]."), user=u, db_session=s)
         _check(s, u, api.check_draft_claims(t.id, _v(t), user=u, db_session=s))
         assert notify.call_count == 1
+
+
+@pytest.fixture()
+def closable(owner):  # type: ignore[no-untyped-def]
+    """A real document that the owner can open through a group, and a way to take that access away."""
+    run = uuid.uuid4().hex[:8]
+    doc = f"left-{run}"
+    with get_session_with_current_tenant() as s:
+        g = UserGroup(name=f"left-{run}", is_up_to_date=True)
+        s.add(g)
+        s.flush()
+        c, cr, cc = _source(s, f"left{run}", AccessType.PRIVATE)
+        s.add_all([User__UserGroup(user_id=owner, user_group_id=g.id),
+                   UserGroup__CCPairDataAccess(cc_pair_id=cc.id, user_group_id=g.id, access_type=AccessType.PRIVATE)])
+        _doc(s, doc, c, cr)
+        s.commit()
+        gid, cid, crid, ccid = g.id, c.id, cr.id, cc.id
+
+    def close() -> None:
+        with get_session_with_current_tenant() as s:
+            s.query(User__UserGroup).filter_by(user_group_id=gid).delete()
+            s.commit()
+
+    yield doc, close
+    close()
+    with get_session_with_current_tenant() as s:
+        s.query(DocumentByConnectorCredentialPair).filter_by(id=doc).delete()
+        s.query(Document).filter_by(id=doc).delete()
+        s.query(UserGroup__CCPairDataAccess).filter_by(cc_pair_id=ccid).delete()
+        s.query(ConnectorCredentialPair).filter_by(id=ccid).delete()
+        s.query(Credential).filter_by(id=crid).delete()
+        s.query(Connector).filter_by(id=cid).delete()
+        s.query(UserGroup).filter_by(id=gid).delete()
+        s.commit()
+
+
+def _planted(doc):  # type: ignore[no-untyped-def]
+    """The search finds the policy and a planted update, and the relevance check keeps only the update."""
+    found = [Evidence(1, doc, "Policy", None, EV[0].passage), Evidence(2, "d2", "Notice", None, EV[1].passage)]
+    kept = [Evidence(1, "d2", "Notice", None, EV[1].passage)]
+    return patch.multiple(execution, gather_evidence=lambda *a: found, filter_relevant=lambda *a: kept,
+                          draft_answer=lambda *a: DraftResult("They are due within 90 days [1].", [1], 0, "local"))
+
+
+FLIPPED = {"a": 1, "quote_a": "due within 90 days", "b": 2, "quote_b": "due within 30 days"}
+
+
+def test_a_passage_the_relevance_check_left_out_is_still_compared(owner, model, closable) -> None:  # type: ignore[no-untyped-def]
+    with get_session_with_current_tenant() as s, _planted(closable[0]), patch.dict(CONFLICT, FLIPPED):
+        u, t = _written(s, owner)
+        assert [x["doc_id"] for x in t.draft_sources] == ["d2"], "the draft is not written from it"
+        assert [(x["n"], x["title"]) for x in t.draft_check["left_out"]] == [(2, "Policy")]
+        t = _check(s, u, t)
+        assert t.draft_check["conflicts"] == [FLIPPED] and t.draft_check["compared"] == "yes"
+        with pytest.raises(NortPoleError):  # and nobody can cite it
+            api.edit_ready_draft(t.id, api.DraftEdit(version=t.version, text="Due within 30 days [2]."), user=u, db_session=s)
+
+
+def test_losing_a_left_out_passage_hides_its_words_and_not_the_draft(owner, closable) -> None:  # type: ignore[no-untyped-def]
+    doc, close = closable
+    with get_session_with_current_tenant() as s, _planted(doc), patch.dict(CONFLICT, FLIPPED):
+        u, t = _written(s, owner)
+        t = _check(s, u, t)
+        assert t.draft_check["conflicts"]
+        close()
+        t = _get(s, u, t)
+        assert t.draft_text and not t.withheld
+        assert (t.draft_check["left_out"], t.draft_check["conflicts"]) == ([], []) and "30 days" not in t.model_dump_json()
+
+
+def test_a_left_out_passage_that_was_lost_is_not_sent_to_the_model(owner, model, closable) -> None:  # type: ignore[no-untyped-def]
+    doc, close = closable
+    with get_session_with_current_tenant() as s, _planted(doc):
+        u, t = _written(s, owner)
+        close()
+        t = _check(s, u, t)
+        assert t.state is TaskState.DRAFT_READY and t.draft_check["compared"] == "one_source"
+        assert model.calls and not any("30 days" in c for c in model.calls)
+        assert s.get(NortPoleTask, t.id).draft_check["left_out"] == []

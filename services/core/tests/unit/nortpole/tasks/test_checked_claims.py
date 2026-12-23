@@ -100,3 +100,39 @@ def test_a_pack_case_can_state_what_the_check_must_find(want, result, conflicts,
     with patch.object(evaluation, "draft_answer", return_value=DraftResult("Due in 30 days [1].", [1], 0, "local")), \
          patch.object(checking, "run", side_effect=run):
         assert evaluation._run_case(None, None, case, "t").passed is passed  # type: ignore[arg-type]
+
+
+LEFT = [{**SOURCES[0], "n": 2, "doc_id": "left-a"}, {**SOURCES[0], "n": 3, "doc_id": "left-b"}]
+
+
+def _compared(monkeypatch, answers, sources=SOURCES, left=LEFT):  # type: ignore[no-untyped-def]
+    monkeypatch.delenv("NORTPOLE_CLAIM_CHECK", raising=False)
+    with patch.object(checker, "open_model", return_value=(object(), "local", "m")), patch.object(checker, "compare_sources", side_effect=answers) as ask:
+        record = checking.run(None, None, [], sources, checking.new_record(left), lambda _: None)  # type: ignore[arg-type]
+    return record, [c.args[2] and c.args[2]["n"] for c in ask.call_args_list]
+
+
+def test_a_single_source_is_compared_with_what_was_left_out(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    assert checking.missing([], SOURCES, checking.new_record(LEFT)) and not checking.missing([], SOURCES, checking.new_record())
+    record, asked = _compared(monkeypatch, [([{"a": 1, "b": 2}], True), ([], True)])
+    assert (record["compared"], record["conflicts"], asked) == ("yes", [{"a": 1, "b": 2}], [2, 3])
+    assert not checking.missing([], SOURCES, record)
+
+
+def test_only_the_comparison_without_an_answer_is_tried_again(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    two = [SOURCES[0], {**SOURCES[0], "n": 9}]
+    record, asked = _compared(monkeypatch, [([], True), RuntimeError(), ([], True), ([], True)], two)
+    assert (record["compared"], asked) == ("yes", [None, 2, 3, 2])
+
+
+def test_a_model_that_is_down_is_not_asked_about_every_passage(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    record, asked = _compared(monkeypatch, RuntimeError(), left=[{**LEFT[0], "n": n} for n in range(2, 7)])
+    assert (record["compared"], len(asked)) == ("no", 2)
+
+
+def test_a_left_out_passage_that_was_closed_takes_its_words_with_it() -> None:
+    record = {**checking.new_record(LEFT), "corrections": [1, 2], "conflicts": [{"a": 1, "b": 2}, {"a": 3, "b": 1}]}
+    seen = checking.without_closed(record, ["left-b"])
+    assert seen and [s["n"] for s in seen["left_out"]] == [3]
+    assert (seen["corrections"], seen["conflicts"]) == ([1], [{"a": 3, "b": 1}])
+    assert checking.without_closed(record, ["left-a", "left-b"]) == record and checking.without_closed(None, []) is None
