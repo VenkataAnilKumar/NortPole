@@ -32,6 +32,7 @@ interface Task {
   draft_sources: { n: number; doc_id: string; title: string; link: string | null; cited: boolean; passage?: string; flagged?: boolean }[] | null;
   draft_route: string | null;
   run_error: string | null;
+  run_step: string | null;
   draft_hash: string | null;
   draft_version: number | null;
   draft_versions: { v: number; by: "model" | "owner"; text: string; at: string }[] | null;
@@ -56,6 +57,10 @@ const STATE_LABEL: Record<State, string> = {
   cancelled: "Cancelled",
   superseded: "Replaced by a newer scheduled run",
 };
+// What a running task is doing. No step means that it waits for a free runner.
+const STEP_TEXT: Record<string, "runFindingSources" | "runWritingTheDraft"> = { searching: "runFindingSources", drafting: "runWritingTheDraft" };
+const RUN_POLL_MS = 2000;
+const LIST_POLL_MS = 15000;
 const ROUTE_LABEL: Record<string, string> = { local: "Local", private: "Private", cloud: "Cloud" };
 
 const card = "rounded-2xl border border-border-01 bg-background-neutral-00 p-5 shadow-sm";
@@ -405,6 +410,12 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
           )}
         </section>
       )}
+      {task.state === "running" && (
+        <div role="status" className="mt-4 rounded-xl bg-background-neutral-01 px-3 py-2" data-testid="run-progress">
+          <p className="text-sm font-semibold text-text-05">{workspaceText(STEP_TEXT[task.run_step ?? ""] ?? "runWaitingToStart")}</p>
+          <p className="text-sm text-text-03">{workspaceText("runContinuesIfYouLeave")}</p>
+        </div>
+      )}
       {task.state === "run_failed" && task.run_error && (
         <p role="alert" className="mt-4 text-sm text-status-text-error-05">{task.run_error}</p>
       )}
@@ -472,8 +483,11 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
           )}
           {(task.state === "plan_accepted" || task.state === "run_failed") && (
             <ActionButton type="button" className={primary} disabled={!!busy} onClick={() => act("run", "/run", { version: task.version })}>
-              {busy === "run" ? "Gathering sources and drafting…" : task.state === "run_failed" ? "Try again" : "Run plan"}
+              {busy === "run" ? "Starting…" : task.state === "run_failed" ? "Try again" : "Run plan"}
             </ActionButton>
+          )}
+          {task.state === "running" && (
+            <ActionButton type="button" className={secondary} disabled={!!busy} onClick={() => act("cancel", "/cancel", { version: task.version })}>{workspaceText("cancelRun")}</ActionButton>
           )}
           {(task.state === "draft" || task.state === "plan_review" || task.state === "plan_failed" || task.state === "plan_accepted" || task.state === "run_failed" || task.state === "draft_ready") && (
             <ActionButton type="button" className={`${secondary} ml-auto`} disabled={!!busy} onClick={() => act("cancel", "/cancel", { version: task.version })}>{workspaceText("cancelDraft")}</ActionButton>
@@ -495,7 +509,9 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
  */
 export default function ReviewedTasksPage() {
   const workspaceText = useWorkspaceTranslations("workspaceUi");
-  const { data, error, isLoading, mutate } = useSWR<Task[]>(URL, errorHandlingFetcher);
+  const { data, error, isLoading, mutate } = useSWR<Task[]>(URL, errorHandlingFetcher, {
+    refreshInterval: (rows) => (rows?.some((t) => t.state === "running") ? LIST_POLL_MS : 0),
+  });
   const params = useSearchParams();
   const [selected, setSelected] = useState<string | null>(params.get("task"));
   const [creating, setCreating] = useState(false);
@@ -505,7 +521,7 @@ export default function ReviewedTasksPage() {
     !isLoading && selected && !listedTask ? `${URL}/${encodeURIComponent(selected)}` : null,
     errorHandlingFetcher
   );
-  const current = listedTask ?? linkedTask;
+  const opened = listedTask ?? linkedTask;
   const refreshTasks = async () => {
     await Promise.all([
       mutate(),
@@ -514,6 +530,19 @@ export default function ReviewedTasksPage() {
       invalidateNotificationCaches(),
     ]);
   };
+
+  // Follow the open task while it runs, then reload everything that shows its result.
+  const { data: followed } = useSWR<Task>(
+    opened?.state === "running" ? `${URL}/${encodeURIComponent(opened.id)}` : null,
+    errorHandlingFetcher,
+    {
+      refreshInterval: RUN_POLL_MS,
+      onSuccess: (t) => {
+        if (t.state !== "running") void refreshTasks();
+      },
+    }
+  );
+  const current = opened && followed && followed.id === opened.id && followed.version >= opened.version ? followed : opened;
 
   return (
     <ResponsiveLayout display="flex" className="mx-auto w-full max-w-5xl flex-col gap-6 p-4 sm:p-8" data-testid="reviewed-tasks-page">

@@ -7,6 +7,7 @@ template that works on one model can fail on another.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
@@ -43,10 +44,15 @@ def _run_case(db: Session, user: User, case, title: str, style: str = "", guides
     return CaseResult(case.question, True, "passed")
 
 
-def evaluate(db: Session, user: User, manifest: Manifest) -> list[CaseResult]:
+def evaluate(db: Session, user: User, manifest: Manifest, on_case: Callable[[int], None] | None = None) -> list[CaseResult]:
+    """Run every case. `on_case` is told how many are done, and may raise to stop."""
     styles = {t.id: t.style for t in manifest.templates}
     # A case runs with its template's guides too, so a pack is evaluated as it will be used.
     by_id = {g.id: (g.name, g.body) for g in manifest.guides}
     guides = {t.id: [by_id[g] for g in t.guides] for t in manifest.templates}
-    return [_run_case(db, user, c, manifest.name, styles.get(c.template or "", ""), guides.get(c.template or "", []))
-            for c in manifest.evaluation_cases]
+    results: list[CaseResult] = []
+    for c in manifest.evaluation_cases:
+        results.append(_run_case(db, user, c, manifest.name, styles.get(c.template or "", ""), guides.get(c.template or "", [])))
+        if on_case is not None:
+            on_case(len(results))
+    return results

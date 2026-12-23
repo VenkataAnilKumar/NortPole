@@ -105,6 +105,14 @@ docker compose -f docker-compose.yml -f docker-compose.retrieval.yml restart api
 
 The background workers (crawling sources, syncing, indexing from connectors) are a separate optional service: add `--profile workers`. Documents sent through the ingestion API are indexed without workers.
 
+## Task runs and pack evaluations
+
+Both run inside the API container, with or without the `workers` profile, and continue when the browser is closed. `NORTPOLE_RUN_THREADS` (default 2) sets how many run at once; at most one of them is a pack evaluation. The rest wait, oldest first. A model server on a CPU usually answers one request at a time, so more threads there only make each run slower.
+
+To switch background runs off, set it to `0`. Runs that people start then wait, with "Waiting to start" on the page, until a server with threads picks them up or they cancel.
+
+Restarting the API ends the runs in progress as failed, with a message to try again. If the server is killed instead, the same happens about three minutes after another API process, or the same one, is up. Runs that were still waiting are kept.
+
 ## Use a model server on the same machine
 
 The API container can reach a model server on the host as `http://host.docker.internal:<port>` (the compose file maps that name). In the admin console add an OpenAI-compatible provider with that base URL, set a default model, and mark the route local under Route policy. The server must listen on an address the container network can reach (for Ollama, `OLLAMA_HOST=0.0.0.0:11434`).

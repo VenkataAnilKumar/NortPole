@@ -46,7 +46,9 @@ A fresh check after the pilot workspace work (pull requests 122 to 124, 2026-11-
 
 ## Agent quality and catalog (proposed 2026-12-22)
 
-- [ ] Waiting for the owner's approval: the [agent quality and catalog plan](NortPole_Agent-Quality-and-Catalog-Plan.md), nine steps in five releases. Progress is ticked in that plan's tracker, not here.
+- [ ] The [agent quality and catalog plan](NortPole_Agent-Quality-and-Catalog-Plan.md), nine steps in five releases. The owner started step 0 on 2026-12-23; the next steps wait for approval. Progress is ticked in that plan's tracker, not here.
+- [x] Step 0 of that plan, background runs, built 2026-12-23: task runs and pack evaluations no longer run inside the web request, can be cancelled (runs only) and recover from a restart. Not yet reviewed by anyone but the author. Details in [REVIEW](../REVIEW.md).
+- [ ] Drafting a plan is still one web request: a server stop during it leaves the task in `planning`. Found while building step 0.
 - [x] Three bugs found while reviewing that plan, fixed 2026-12-23: a hidden draft shown again after "Edit" (B1), bullets merged into one claim (B2), and a removed sentence still blocking approval under one pack rule (B3). Details in [REVIEW](../REVIEW.md).
 
 ## Integrations, Sources, skills and sign-in (decision 0008, 2026-11-16 to 2026-11-17)

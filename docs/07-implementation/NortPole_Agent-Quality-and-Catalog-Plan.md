@@ -88,7 +88,7 @@ Read from the code on 2026-12-22, `main` at `da893e3`.
 | Finding | Where | Used by |
 | --- | --- | --- |
 | A claim is "supported" when the sentence contains any citation number | `work/tasks/claims.py` | Step 1 |
-| A run is one synchronous request. If the server stops during it, the task stays `running`: no transition out of that state is available to the owner, and no recovery job was found | `work/tasks/api.py`, `work/tasks/states.py` | Step 0 |
+| **Fixed 2026-12-23.** A run is one synchronous request. If the server stops during it, the task stays `running`: no transition out of that state is available to the owner, and no recovery job was found | `work/tasks/api.py`, `work/tasks/states.py` | Step 0 |
 | **Bug B1, fixed 2026-12-23.** When an owner loses access to a cited source, the draft is hidden only in the states `draft_ready` and `approved`. Press "Edit", or cancel, and the API returns the hidden draft and the source passages again. Passages of sources the draft did not cite are never rechecked | `_withheld_count` in `work/tasks/api.py` | Step 0 |
 | **Bug B2, fixed 2026-12-23.** Claims are split only at a full stop, question mark or exclamation mark. Bullets without one are joined into a single claim, so one citation marks the whole list "supported". Editing a draft or deciding on a claim also joins paragraphs together | `split_claims`, `visible_text` in `work/tasks/claims.py` | Step 0 |
 | **Bug B3, fixed 2026-12-23.** With the pack rule `all_claims_supported`, removing an unsupported sentence does not help: it is still counted and the draft can never be approved. No shipped pack uses this rule | `work/packs/review_rules.py` | Step 0 |
@@ -127,14 +127,15 @@ Read from the code on 2026-12-22, `main` at `da893e3`.
 
 - **Bugs first.** B1, B2 and B3 are one small pull request before anything else, each with a test that failed before the fix. **Done 2026-12-23**, not yet reviewed by anyone else. For B2, each claim stores the exact text before it (line breaks, bullet or number), so the draft is rebuilt unchanged. Headings and table separators are items without a decision; anything that joins or counts claims must expect the statuses `heading` and `layout`. Drafts already saved keep their old claims until they are edited.
 - **Hiding.** One function decides, for all states and all sources the draft was written from. A proposed send keeps its own copy of the draft, so it is hidden with it. New fields that hold source text must join the list of hidden fields.
-- **Data.** Add to `nortpole_task`: `run_step` (`searching`, `drafting`, `checking`, `repairing`) and `run_heartbeat_at`. A pack evaluation gains a state and a heartbeat.
-- **Execution.** Move the body of `run_task` into `work/tasks/execution.py`. The saved row is the job. With workers, a Celery task takes it. Without workers, the existing periodic poller thread takes it, one at a time. If the message to the worker is lost, the recovery job sends it again.
-- **Own queue.** A separate queue and worker, so long runs cannot hold up schedules. Update the staging profile, and say in the deployment document how many can run at once.
-- **Database.** No connection or transaction is held open while a model call waits.
+- **Data.** `nortpole_task` has `run_step` (`searching`, `drafting`; steps 1 and 2 add `checking` and `repairing`), `run_heartbeat_at` (empty while the run waits) and `run_cancelled_at`. A pack evaluation is a row of its own in `nortpole_pack_eval_run`, so an earlier result stays in force until the new one is complete.
+- **Execution.** The body of `run_task` is in `work/tasks/execution.py`. The saved row is the job. `work/run_queue.py` starts a few threads in every API process, with or without background workers, and a thread claims the oldest waiting row with one conditional update. No message is sent, so none can be lost. *Changed on 2026-12-23: the first design used a Celery task with workers and the periodic poller without them. The poller does its jobs one after another, so a long run would have held up the others, and the settings do not say whether a worker is running.*
+- **Own threads.** Runs share nothing with schedules or other periodic work. `NORTPOLE_RUN_THREADS` sets how many run at once in each API process (2 by default, 0 for none), and at most one of them is an evaluation. The [staging profile](../../infrastructure/profiles/staging/README.md) explains it.
+- **Database.** No connection or transaction is held open while a language model call waits. The search itself, with its embedding call, still holds one.
 - **Writes.** Every write names the task version, as today. Starting, cancelling and recovering a run raise the version, so a late result matches no row and is dropped. The heartbeat does not raise it.
 - **Requirements checked twice.** Pack trust, evaluation, route and the owner's account are checked at the click and again when the job starts.
-- **Recovery.** A periodic job marks a run failed when its heartbeat is older than 10 minutes. The heartbeat is renewed on a timer while a model call is waiting, so a slow model is not mistaken for a dead run.
-- **States.** Add `RUNNING → CANCELLED`. The schedule code treats a cancelled task as a refused plan and pauses after three; it must tell the two apart.
+- **Recovery.** The heartbeat is renewed every 15 seconds on a timer, also while a model call waits, so a slow model is not mistaken for a dead run. Every API process marks a run failed when its heartbeat is older than 3 minutes. A server that stops in the normal way marks its own runs failed at once.
+- **States.** `RUNNING → CANCELLED` is allowed. The schedule code treats a cancelled task as a refused plan and pauses after three; `run_cancelled_at` tells it that the plan had been accepted.
+- **Evaluation.** The result is recorded only if the default model is still the one the evaluation started on, and the administrator who asked still has the permission.
 - **API.** `POST /tasks/{id}/run` returns the task in `running`. The page polls the existing `GET /tasks/{id}`.
 - **Risk.** Callers that expect a finished draft in the response break. Find them all in the design review.
 
@@ -142,14 +143,14 @@ Read from the code on 2026-12-22, `main` at `da893e3`.
 
 1. Fix B1, B2 and B3.
 2. Move the run body with no change in behaviour, and keep the current tests passing. Add the migration and the guarded writes.
-3. Add both executors, the heartbeat and the recovery job.
+3. Add the runner threads, the heartbeat and the recovery.
 4. Update the page: progress, cancel and the failed state.
 
 ### Test
 
 - Unit: state moves, a late result after cancel, recovery threshold, access removed while queued, and the splitting cases for S0-10.
 - Database: two simultaneous starts; cancel against finish.
-- Live: a full run on the local 7B model longer than 300 seconds; a server restart during a run; both setups.
+- Live: a run longer than 300 seconds and an evaluation on the local 7B model; a server restart during a run; both setups.
 
 ### Review
 
@@ -500,7 +501,7 @@ Tick a phase only when its review has passed and its fixes are done.
 | 7 Company marketplace | [ ] | [ ] | [ ] | [ ] | [ ] |
 | 8 Agent teams | [ ] | [ ] | [ ] | [ ] | [ ] |
 
-Steps 0 to 2 were checked against the code once, by the author (section 16). That does not count as the independent review section 2 asks for, so nothing is ticked.
+Step 0 is built and tested (2026-12-23, [REVIEW](../REVIEW.md)), but only its author has reviewed it. Steps 0 to 2 were checked against the code once, by the author (section 16). That does not count as the independent review section 2 asks for, so nothing is ticked.
 
 ## 15. Decisions for the owner
 

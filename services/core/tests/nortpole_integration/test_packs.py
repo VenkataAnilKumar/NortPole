@@ -23,8 +23,10 @@ from nortpole.work.packs.manifest import canonical_bytes, digest
 from nortpole.work.packs.models import NortPolePackSigner, NortPolePackVersion
 from nortpole.work.packs.signing import verify
 from nortpole.work.tasks import api as tasks
+from nortpole.work.tasks import execution
 from nortpole.work.tasks.models import NortPoleTask
 from nortpole.work.tasks.planner import PlanResult
+from tests.nortpole_integration._runs import evaluate_to_end, run_to_end
 from tests.nortpole_integration.test_tasks_flow import _up
 
 pytestmark = pytest.mark.skipif(not _up(), reason="needs Postgres with the pack tables")
@@ -75,6 +77,26 @@ def person():  # type: ignore[no-untyped-def]
     yield uid
     with get_session_with_current_tenant() as s:
         s.query(NortPoleTask).filter_by(owner_id=uid).delete()
+        s.query(User).filter_by(id=uid).delete()
+        s.commit()
+
+
+@pytest.fixture()
+def evaluator():  # type: ignore[no-untyped-def]
+    """An administrator with an account: the background evaluation checks that they still may."""
+    from nortpole.db.enums import Permission
+    from nortpole.work.packs.models import NortPolePackEvaluation, NortPolePackEvaluationRun
+
+    with get_session_with_current_tenant() as s:
+        u = User(id=uuid.uuid4(), email=f"pack-eval-{uuid.uuid4().hex[:6]}@example.com", hashed_password="x", is_active=True,
+                 is_verified=True, effective_permissions=[Permission.FULL_ADMIN_PANEL_ACCESS.value])
+        s.add(u)
+        s.commit()
+        uid = u.id
+    yield uid
+    with get_session_with_current_tenant() as s:
+        s.query(NortPolePackEvaluationRun).filter_by(pack_id=PACK_ID).delete()
+        s.query(NortPolePackEvaluation).filter_by(pack_id=PACK_ID).delete()
         s.query(User).filter_by(id=uid).delete()
         s.commit()
 
@@ -293,7 +315,7 @@ def _case(question: str, expect: str, evidence: list[str]) -> dict:
     return {"question": question, "expect": expect, "evidence": evidence}
 
 
-def test_a_pack_with_evaluation_cases_runs_only_on_a_model_it_passed(signer, person) -> None:  # type: ignore[no-untyped-def]
+def test_a_pack_with_evaluation_cases_runs_only_on_a_model_it_passed(signer, person, evaluator) -> None:  # type: ignore[no-untyped-def]
     from nortpole.work.packs.evaluation import CaseResult
     from nortpole.work.packs.models import NortPolePackEvaluation
 
@@ -310,15 +332,15 @@ def test_a_pack_with_evaluation_cases_runs_only_on_a_model_it_passed(signer, per
             tasks.start_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
         assert "not passed its evaluation" in err.value.detail
 
-        with patch("nortpole.work.packs.api.evaluate", return_value=[CaseResult("q", False, "wrong")]):
-            v = packs.evaluate_version(PACK_ID, "1.0.0", user=ADMIN, db_session=s)
+        with patch("nortpole.work.packs.evaluation_runs.evaluate", return_value=[CaseResult("q", False, "wrong")]):
+            v = evaluate_to_end(s, s.get(User, evaluator), PACK_ID, "1.0.0")
         assert v.evaluations[0].passed is False and "wrong" in v.evaluations[0].failures[0]
         with pytest.raises(NortPoleError) as err2:
             tasks.start_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
         assert "did not pass" in err2.value.detail
 
-        with patch("nortpole.work.packs.api.evaluate", return_value=[CaseResult("q", True, "passed")]):
-            v = packs.evaluate_version(PACK_ID, "1.0.0", user=ADMIN, db_session=s)
+        with patch("nortpole.work.packs.evaluation_runs.evaluate", return_value=[CaseResult("q", True, "passed")]):
+            v = evaluate_to_end(s, s.get(User, evaluator), PACK_ID, "1.0.0")
         assert v.evaluations[0].passed and len(v.evaluations) == 1, "a re-run replaces the record for that model"
         with patch.object(tasks, "draft_plan", return_value=PlanResult(["a", "b"], "local")):
             assert tasks.start_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s).state.value == "plan_review"
@@ -374,10 +396,10 @@ def _run_to_draft(s, u, t, text, cited):  # type: ignore[no-untyped-def]
     with patch.object(tasks, "draft_plan", return_value=PlanResult(["a", "b"], "local")):
         t = tasks.start_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
     t = tasks.accept_plan(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
-    with patch.object(tasks, "gather_evidence", return_value=ev), patch.object(tasks, "filter_relevant", side_effect=lambda *a, **k: a[-1]), \
+    with patch.object(execution, "gather_evidence", return_value=ev), patch.object(execution, "filter_relevant", side_effect=lambda *a, **k: a[-1]), \
          patch.object(tasks, "recheck_sources", return_value=SimpleNamespace(withheld=False)), \
-         patch.object(tasks, "draft_answer", return_value=DraftResult(text, cited, 0, "local")):
-        return tasks.run_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
+         patch.object(execution, "draft_answer", return_value=DraftResult(text, cited, 0, "local")):
+        return run_to_end(s, u, t)
 
 
 @pytest.fixture()
@@ -424,7 +446,7 @@ def test_a_task_keeps_the_rules_of_the_version_it_started_from(signer, person) -
         assert s.get(NortPoleTask, old.id).review_rules and s.get(NortPoleTask, new.id).review_rules is None
 
 
-def test_the_people_listing_says_what_a_pack_is_and_may_do(signer, person) -> None:  # type: ignore[no-untyped-def]
+def test_the_people_listing_says_what_a_pack_is_and_may_do(signer, person, evaluator) -> None:  # type: ignore[no-untyped-def]
     from nortpole.work.packs.evaluation import CaseResult
 
     key, key_id = signer
@@ -440,8 +462,8 @@ def test_the_people_listing_says_what_a_pack_is_and_may_do(signer, person) -> No
         assert (p.group, p.autonomy, p.signer_key_id, p.evaluation_cases) == ("domain", "draft_only", key_id, 1)
         assert p.review_rules[0]["message"] == "Cite one source." and p.templates[0].style == "Short."
         assert p.templates[0].review_rules[0]["kind"] == "max_words" and p.passed_models == [] and not p.ready_on_current_route
-        with patch("nortpole.work.packs.api.evaluate", return_value=[CaseResult("q", True, "passed")]):
-            packs.evaluate_version(PACK_ID, "4.0.0", user=ADMIN, db_session=s)
+        with patch("nortpole.work.packs.evaluation_runs.evaluate", return_value=[CaseResult("q", True, "passed")]):
+            evaluate_to_end(s, s.get(User, evaluator), PACK_ID, "4.0.0")
         p = [x for x in packs.list_packs(_=u, db_session=s) if x.pack_id == PACK_ID][0]
         assert len(p.passed_models) == 1 and p.ready_on_current_route
 
@@ -488,10 +510,10 @@ def test_a_task_plans_and_drafts_with_its_templates_guides_from_its_version(sign
         assert admin_view.guides[0].body == "Start with the submission deadline.", "the reviewer sees the full text"
 
         t = packs.start_from_template(PACK_ID, "receipt-rules", user=u, db_session=s)
-        with patch.object(tasks, "draft_plan", fake_plan), patch.object(tasks, "draft_answer", fake_draft):
+        with patch.object(tasks, "draft_plan", fake_plan), patch.object(execution, "draft_answer", fake_draft):
             t = tasks.start_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
             t = tasks.accept_plan(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
-            tasks.run_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
+            run_to_end(s, u, t)
         assert seen["plan"] == [("Checking receipts", "Start with the submission deadline.")]
         assert seen["draft"] == seen["plan"], "the plan and the draft use the same guides; the unused one is never loaded"
 
@@ -563,9 +585,9 @@ def test_an_agent_runs_exactly_the_accepted_searches_and_cannot_be_steered_by_a_
             "the person is shown only the steps the agent may run, within its limit"
         t = tasks.accept_plan(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
         with patch.object(evidence_mod, "gather_evidence", fake_search), \
-             patch.object(tasks, "filter_relevant", lambda db, user, q, ev: ev), \
-             patch.object(tasks, "draft_answer", fake_draft):
-            t = tasks.run_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
+             patch.object(execution, "filter_relevant", lambda db, user, q, ev: ev), \
+             patch.object(execution, "draft_answer", fake_draft):
+            t = run_to_end(s, u, t)
         assert searched == ["travel receipt deadline", "approval of large claims"], \
             "code ran exactly the accepted searches; the hostile source text added none"
         assert drafted["calls"] == 1 and [e.n for e in drafted["evidence"]] == [1, 2]
@@ -595,7 +617,7 @@ def test_an_agent_with_nothing_to_find_says_so_and_invents_nothing(signer, perso
             t = tasks.start_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
         t = tasks.accept_plan(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
         with patch.object(evidence_mod, "gather_evidence", lambda *a, **k: []):
-            t = tasks.run_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
+            t = run_to_end(s, u, t)
         assert t.state.value == "draft_ready" and t.draft_text == NO_SOURCE_TEXT, "no source the person can open, so no answer is made up"
 
 

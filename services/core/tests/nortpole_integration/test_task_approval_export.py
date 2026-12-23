@@ -22,12 +22,13 @@ from nortpole.db.models import (
     UserGroup__CCPairDataAccess,
 )
 from nortpole.error_handling.exceptions import NortPoleError
-from nortpole.work.tasks import api
+from nortpole.work.tasks import api, execution
 from nortpole.work.tasks.drafter import DraftResult
 from nortpole.work.tasks.evidence import Evidence
 from nortpole.work.tasks.models import NortPoleTask
 from nortpole.work.tasks.planner import PlanResult
 from nortpole.work.tasks.states import TaskState
+from tests.nortpole_integration._runs import run_to_end
 from tests.nortpole_integration.test_group_access import _doc, _source
 from tests.nortpole_integration.test_tasks_flow import _up
 
@@ -74,9 +75,9 @@ def _ready(s, uid, draft="Receipts are due in 30 days [1]."):  # type: ignore[no
     t = api.accept_plan(t.id, api.VersionOnly(version=t.version), user=u, db_session=s)
     ev = [Evidence(n=1, doc_id=DOC, title="Receipt rules doc", link="https://example.com/r", passage="Due in 30 days.")]
     # The relevance check asks the live model; these tests are about approval and export, so it is left out.
-    with patch.object(api, "gather_evidence", return_value=ev), patch.object(api, "filter_relevant", side_effect=lambda *a, **k: a[-1]), \
-         patch.object(api, "draft_answer", return_value=DraftResult(draft, [1], 0, "local")):
-        t = api.run_task(t.id, api.VersionOnly(version=t.version), user=u, db_session=s)
+    with patch.object(execution, "gather_evidence", return_value=ev), patch.object(execution, "filter_relevant", side_effect=lambda *a, **k: a[-1]), \
+         patch.object(execution, "draft_answer", return_value=DraftResult(draft, [1], 0, "local")):
+        t = run_to_end(s, u, t)
     assert t.state is TaskState.DRAFT_READY and t.draft_hash
     return u, t
 

@@ -20,9 +20,8 @@ from nortpole.error_handling.exceptions import NortPoleError
 from nortpole.work.packs.chat_agents import stage_pack_chat_agent
 from nortpole.work.packs.manifest import Manifest, canonical_bytes, digest, version_key
 from nortpole.work.packs import ownership
-from nortpole.work.packs.evaluation import evaluate
 from nortpole.work.packs.integrity import IntegrityReport, check_all
-from nortpole.work.packs.models import NortPolePackEvaluation, NortPolePackSigner, NortPolePackVersion
+from nortpole.work.packs.models import NortPolePackEvaluation, NortPolePackEvaluationRun, NortPolePackSigner, NortPolePackVersion
 from nortpole.work.packs.signing import SignatureProblem, parse_public_key, verify
 from nortpole.governance.route_policy.audit import record_audit
 from nortpole.work.tasks.api import TaskView, _view
@@ -60,6 +59,16 @@ class EvalView(BaseModel):
     cases_total: int
     run_at: datetime.datetime
     failures: list[str]
+
+
+class EvalRunView(BaseModel):
+    """An evaluation that is waiting, running, or stopped without a result."""
+
+    model_name: str
+    state: str  # queued, running, failed
+    cases_done: int
+    cases_total: int
+    error: str | None = None
 
 
 class GuideView(BaseModel):
@@ -116,6 +125,7 @@ class VersionView(BaseModel):
     signed_bytes_kept: bool = True
     evaluation_cases: int = 0
     evaluations: list[EvalView] = []
+    evaluation_runs: list[EvalRunView] = []
     guides: list[GuideView] = []
     agents: list[AgentCard] = []
 
@@ -179,12 +189,21 @@ def _evals(db: Session, pack_id: str, version: str) -> list[EvalView]:
                      failures=[d["question"] + ": " + d["reason"] for d in e.details if not d["passed"]]) for e in rows]
 
 
+def _eval_runs(db: Session, pack_id: str, version: str) -> list[EvalRunView]:
+    rows = db.scalars(select(NortPolePackEvaluationRun).where(
+        NortPolePackEvaluationRun.pack_id == pack_id, NortPolePackEvaluationRun.version == version,
+        NortPolePackEvaluationRun.state != "done").order_by(NortPolePackEvaluationRun.requested_at.desc()))
+    return [EvalRunView(model_name=r.model_name, state=r.state, cases_done=r.cases_done, cases_total=r.cases_total, error=r.error)
+            for r in rows]
+
+
 def _vview(db: Session, v: NortPolePackVersion) -> VersionView:
     m = v.manifest
     return VersionView(
         pack_id=v.pack_id, version=v.version, name=m["name"], vertical=m["vertical"], active=v.active,
         signer_key_id=v.signer_key_id, signer_revoked=_revoked(db, v.signer_key_id), digest=v.digest, installed_at=v.installed_at,
         signed_bytes_kept=v.signed_manifest is not None, evaluation_cases=len(m.get("evaluation_cases", [])), evaluations=_evals(db, v.pack_id, v.version),
+        evaluation_runs=_eval_runs(db, v.pack_id, v.version),
         guides=[GuideView(id=g["id"], name=g["name"], description=g["description"], body=g["body"],
                           used_by=[t["id"] for t in m["templates"] if g["id"] in t.get("guides", [])]) for g in m.get("guides", [])],
         agents=[_card(m, a, True) for a in m.get("agents", [])],
@@ -456,10 +475,11 @@ def evaluate_version(
     user: User = Depends(require_permission(Permission.MANAGE_CONNECTORS)),
     db_session: Session = Depends(get_session),
 ) -> VersionView:
-    """Run the version's evaluation cases on the model in use now and record the
-    result for that exact model. Cases carry their own evidence, so the result
-    does not depend on what is indexed."""
-    from nortpole.governance.route_policy.enforce import check_route
+    """Start the version's evaluation cases on the model in use now and return at once. The cases run in the
+    background (`work/packs/evaluation_runs.py`) and the result is recorded for that exact model; until then an earlier
+    result stays in force. Cases carry their own evidence, so the result does not depend on what is indexed."""
+    from nortpole.work import run_queue
+    from nortpole.work.packs import evaluation_runs
 
     v = db_session.scalar(select(NortPolePackVersion).where(NortPolePackVersion.pack_id == pack_id, NortPolePackVersion.version == version))
     if v is None:
@@ -470,25 +490,9 @@ def evaluate_version(
     model = current_model(db_session)
     if model is None:
         raise NortPoleError(NortPoleErrorCode.INVALID_INPUT, "There is no default model to evaluate on.")
-    kind = check_route(db_session, model.id).kind
-    results = evaluate(db_session, user, manifest)
-    details = [{"question": r.question, "passed": r.passed, "reason": r.reason} for r in results]
-    passed = all(r.passed for r in results)
-    row = db_session.scalar(select(NortPolePackEvaluation).where(
-        NortPolePackEvaluation.pack_id == pack_id, NortPolePackEvaluation.version == version,
-        NortPolePackEvaluation.model_configuration_id == model.id))
-    if row is None:
-        row = NortPolePackEvaluation(pack_id=pack_id, version=version, model_configuration_id=model.id, model_name=model.name,
-                                     route_kind=kind, passed=passed, cases_total=len(results),
-                                     cases_passed=sum(r.passed for r in results), details=details)
-        db_session.add(row)
-    else:
-        row.passed, row.route_kind, row.cases_total = passed, kind, len(results)
-        row.cases_passed, row.details, row.run_at = sum(r.passed for r in results), details, datetime.datetime.now(datetime.timezone.utc)
-    db_session.commit()
-    _audit(user, AuditAction.PACK_EVALUATE,
-           f"Evaluated {pack_id} {version} on {model.name} ({kind}): {'passed' if passed else 'failed'}, "
-           f"{row.cases_passed} of {row.cases_total} cases", pack_id, AuditOutcome.SUCCESS if passed else AuditOutcome.FAILURE)
+    if not evaluation_runs.queue(db_session, user, pack_id, version, model.id, model.name, len(manifest.evaluation_cases)):
+        raise NortPoleError(NortPoleErrorCode.CONFLICT, "This version is already being evaluated on the model in use.")
+    run_queue.wake()
     return _vview(db_session, v)
 
 
