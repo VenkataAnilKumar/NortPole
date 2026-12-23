@@ -60,7 +60,8 @@ class NortPoleTask(Base):
     # While running: what the run is doing, and when its server last reported. No heartbeat means it is still waiting.
     run_step: Mapped[str | None] = mapped_column(String(20), nullable=True)
     run_heartbeat_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # Set when the owner stopped a run. The plan was accepted, so a schedule must not count this as a refusal.
+    # Set when the owner stopped a run or the drafting of a plan. No plan was turned down, so a schedule must not
+    # count this as a refusal.
     run_cancelled_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     drafted_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Fingerprint of the draft text and its sources. Approval names it, so an

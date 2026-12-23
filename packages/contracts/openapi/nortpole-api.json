@@ -12043,7 +12043,7 @@
     },
     "/tasks/{task_id}/cancel": {
       "post": {
-        "description": "Cancel a task. A run in progress stops at its next step; a model call already sent may finish, but its result is dropped.",
+        "description": "Cancel a task. A plan or run in progress stops at its next step; a model call already sent may finish, but its\nresult is dropped.",
         "operationId": "cancel_task",
         "parameters": [
           {
@@ -12576,7 +12576,7 @@
     },
     "/tasks/{task_id}/start": {
       "post": {
-        "description": "The explicit start. Moves the draft to planning atomically (a duplicate\nstart is refused), then drafts a plan through the route policy.",
+        "description": "The explicit start. Moves the draft to `planning` atomically (a duplicate start is refused) and returns at\nonce. The plan is drafted in the background (`work/tasks/execution.py`); read the task again for the result.",
         "operationId": "start_task",
         "parameters": [
           {

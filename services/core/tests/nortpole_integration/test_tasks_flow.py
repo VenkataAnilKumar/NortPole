@@ -15,6 +15,7 @@ from nortpole.error_handling.exceptions import NortPoleError
 from nortpole.work.tasks import api
 from nortpole.work.tasks.models import NortPoleTask
 from nortpole.work.tasks.states import TaskState
+from tests.nortpole_integration._runs import plan_to_end
 
 
 def _up() -> bool:
@@ -76,7 +77,7 @@ def test_start_drafts_a_plan_through_the_routed_model_then_accept(people) -> Non
     with get_session_with_current_tenant() as s:
         u = _user(s, people[0])
         t = _draft(s, people[0])
-        started = api.start_task(t.id, api.VersionOnly(version=t.version), user=u, db_session=s)
+        started = plan_to_end(s, u, t)
         assert started.state is TaskState.PLAN_REVIEW, started.plan_error
         assert started.started_at is not None
         assert 2 <= len(started.plan or []) <= 8 and all(step.strip() for step in started.plan)
@@ -91,9 +92,9 @@ def test_a_second_start_is_refused(people) -> None:  # type: ignore[no-untyped-d
     with get_session_with_current_tenant() as s, patch.object(api, "draft_plan", return_value=PlanResult(["a", "b", "c"], "local")):
         u = _user(s, people[0])
         t = _draft(s, people[0])
-        api.start_task(t.id, api.VersionOnly(version=t.version), user=u, db_session=s)
+        plan_to_end(s, u, t)
         with pytest.raises(NortPoleError):
-            api.start_task(t.id, api.VersionOnly(version=t.version), user=u, db_session=s)
+            plan_to_end(s, u, t)
 
 
 def test_a_stale_version_is_refused(people) -> None:  # type: ignore[no-untyped-def]
@@ -113,7 +114,7 @@ def test_others_cannot_see_or_change_the_task(people) -> None:  # type: ignore[n
         with pytest.raises(NortPoleError):
             api.get_task(t.id, user=other, db_session=s)
         with pytest.raises(NortPoleError):
-            api.start_task(t.id, api.VersionOnly(version=t.version), user=other, db_session=s)
+            plan_to_end(s, other, t)
         assert t.id not in {x.id for x in api.list_tasks(user=other, db_session=s)}
 
 
@@ -123,7 +124,7 @@ def test_revise_returns_to_draft_and_keeps_the_note(people) -> None:  # type: ig
     with get_session_with_current_tenant() as s, patch.object(api, "draft_plan", return_value=PlanResult(["a"], "local")):
         u = _user(s, people[0])
         t = _draft(s, people[0])
-        r = api.start_task(t.id, api.VersionOnly(version=t.version), user=u, db_session=s)
+        r = plan_to_end(s, u, t)
         back = api.revise_plan(t.id, api.Revise(version=r.version, note="Limit to 2026"), user=u, db_session=s)
         assert back.state is TaskState.DRAFT and back.revision_note == "Limit to 2026"
         # Editable again, and can be started again.
@@ -148,7 +149,7 @@ def test_a_blocked_route_fails_the_plan_without_sending(people) -> None:  # type
          patch("nortpole.work.tasks.planner.enforce_route", side_effect=blocked):
         u = _user(s, people[0])
         t = _draft(s, people[0])
-        r = api.start_task(t.id, api.VersionOnly(version=t.version), user=u, db_session=s)
+        r = plan_to_end(s, u, t)
         assert r.state is TaskState.PLAN_FAILED
         assert "not allowed" in (r.plan_error or "")
         assert sent == [], "nothing may be sent to a blocked route"
@@ -161,4 +162,4 @@ def test_cancel(people) -> None:  # type: ignore[no-untyped-def]
         c = api.cancel_task(t.id, api.VersionOnly(version=t.version), user=u, db_session=s)
         assert c.state is TaskState.CANCELLED
         with pytest.raises(NortPoleError):
-            api.start_task(t.id, api.VersionOnly(version=c.version), user=u, db_session=s)
+            plan_to_end(s, u, c)

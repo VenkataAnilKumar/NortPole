@@ -40,12 +40,14 @@ from nortpole.work.tasks.states import EDITABLE, InvalidTransition, TaskAction, 
 from nortpole.work.workflow_schedules.notifications import notify_scheduled_task_result
 from nortpole.utils.audit import AuditAction, AuditOutcome
 from nortpole.utils.logger import setup_logger
+from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 logger = setup_logger()
 router = APIRouter(prefix="/tasks")
 
 MAX_TITLE = 200
 MAX_TEXT = 8000
+PLAN_CRASHED = "The plan could not be drafted. Try again in a moment."
 
 
 class TaskView(BaseModel):
@@ -373,19 +375,40 @@ def start_task(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> TaskView:
-    """The explicit start. Moves the draft to planning atomically (a duplicate
-    start is refused), then drafts a plan through the route policy."""
-    return _view(plan_task(db_session, task_id, user, body.version)[0])
+    """The explicit start. Moves the draft to `planning` atomically (a duplicate start is refused) and returns at
+    once. The plan is drafted in the background (`work/tasks/execution.py`); read the task again for the result."""
+    from nortpole.work import run_queue
+
+    task = _start(db_session, task_id, user, body.version, "Started a task", run_step=None, run_heartbeat_at=None)
+    run_queue.wake()
+    return _view(task)
 
 
-def plan_task(db_session: Session, task_id: UUID, user: User, version: int, *, scheduled: bool = False) -> "tuple[NortPoleTask, PlanResult | None]":
-    """Start a draft and draft its plan, as its owner. Used by Start and by scheduled runs, so both plan the same
-    way: pack requirements, the route policy, the owner's permissions. Returns the task and, when a plan was made,
-    the planner's result (with its token counts)."""
-    _enforce_pack_requirements(db_session, _own(db_session, task_id, user), user)
-    task = _move(db_session, task_id, user, version, TaskAction.START,
-                 started_at=func.now(), plan=None, plan_error=None, plan_route=None)
-    _audit(user, AuditAction.TASK_START, task, "Started a task (scheduled run)" if scheduled else "Started a task")
+def _start(db: Session, task_id: UUID, user: User, version: int, summary: str, **values: object) -> NortPoleTask:
+    _enforce_pack_requirements(db, _own(db, task_id, user), user)
+    task = _move(db, task_id, user, version, TaskAction.START,
+                 started_at=func.now(), plan=None, plan_error=None, plan_route=None, run_cancelled_at=None, **values)
+    _audit(user, AuditAction.TASK_START, task, summary)
+    return task
+
+
+def plan_scheduled_task(db_session: Session, task_id: UUID, user: User, version: int) -> "tuple[NortPoleTask, PlanResult | None]":
+    """Start a draft and draft its plan here, for a schedule: its worker records the outcome of the run. The
+    heartbeat keeps the run queue from taking the plan too, and lets any server fail it if this worker dies."""
+    from nortpole.work import run_queue
+    from nortpole.work.tasks.execution import PLAN_RUNS, PLANNING
+
+    task = _start(db_session, task_id, user, version, "Started a task (scheduled run)", run_step=PLANNING, run_heartbeat_at=func.now())
+    with run_queue.beating(PLAN_RUNS, run_queue.Job(id=task.id, attempt=task.version), CURRENT_TENANT_ID_CONTEXTVAR.get()):
+        return write_plan(db_session, task, user)
+
+
+def write_plan(db_session: Session, task: NortPoleTask, user: User) -> "tuple[NortPoleTask, PlanResult | None]":
+    """Draft the plan of a task in `planning`, as its owner, and save it. Start and schedules share this, so both plan
+    the same way. Returns the task and, when a plan was made, the planner's result (with its token counts). If the
+    task was cancelled or given up meanwhile, the plan is dropped and the task is returned as it is now."""
+    task_id, version = task.id, task.version
+    result: PlanResult | None = None
     try:
         from nortpole.work.packs.agents import agent_for
         from nortpole.work.packs.guidance import guides_for
@@ -396,17 +419,25 @@ def plan_task(db_session: Session, task_id: UUID, user: User, version: int, *, s
         else:
             guides = guides_for(db_session, task.pack_id, task.pack_version, task.pack_template)
             result = draft_plan(db_session, user, task.title, task.request, task.desired_output, guides)
+        action, values = TaskAction.PLAN_READY, {"plan": result.steps, "plan_route": result.route_kind}
     except PlanError as e:
-        return _move(db_session, task_id, user, task.version, TaskAction.PLAN_FAILED, plan_error=str(e)), None
+        action, values = TaskAction.PLAN_FAILED, {"plan_error": str(e)}
     except NortPoleError as e:
         # A policy block keeps its own audit record; tell the owner plainly.
-        return _move(db_session, task_id, user, task.version, TaskAction.PLAN_FAILED, plan_error=e.detail), None
+        action, values = TaskAction.PLAN_FAILED, {"plan_error": e.detail}
     except Exception:
         logger.exception("task planning failed task_id=%s", task_id)
-        return _move(db_session, task_id, user, task.version, TaskAction.PLAN_FAILED,
-                     plan_error="The plan could not be drafted. Try again in a moment."), None
-    return _move(db_session, task_id, user, task.version, TaskAction.PLAN_READY,
-                 plan=result.steps, plan_route=result.route_kind), result
+        action, values = TaskAction.PLAN_FAILED, {"plan_error": PLAN_CRASHED}
+    if action is TaskAction.PLAN_FAILED:
+        db_session.rollback()  # the failure may have left the session unusable
+    try:
+        return _move(db_session, task_id, user, version, action, run_step=None, **values), result
+    except NortPoleError as e:
+        if e.error_code is not NortPoleErrorCode.CONFLICT:
+            raise
+        db_session.rollback()
+        logger.info("dropped the plan of a task that was cancelled or given up task_id=%s", task_id)
+        return _own(db_session, task_id, user), None
 
 
 @router.post("/{task_id}/plan/accept")
@@ -437,11 +468,13 @@ def cancel_task(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> TaskView:
-    """Cancel a task. A run in progress stops at its next step; a model call already sent may finish, but its result is dropped."""
-    running = _own(db_session, task_id, user).state == TaskState.RUNNING.value
+    """Cancel a task. A plan or run in progress stops at its next step; a model call already sent may finish, but its
+    result is dropped."""
+    state = _own(db_session, task_id, user).state
+    working = state in (TaskState.PLANNING.value, TaskState.RUNNING.value)
     task = _move(db_session, task_id, user, body.version, TaskAction.CANCEL,
-                 **({"run_step": None, "run_cancelled_at": func.now()} if running else {}))
-    _audit(user, AuditAction.TASK_CANCEL, task, "Cancelled a task run" if running else "Cancelled a task")
+                 **({"run_step": None, "run_cancelled_at": func.now()} if working else {}))
+    _audit(user, AuditAction.TASK_CANCEL, task, "Cancelled a task run" if state == TaskState.RUNNING.value else "Cancelled a task")
     return _view(task)
 
 

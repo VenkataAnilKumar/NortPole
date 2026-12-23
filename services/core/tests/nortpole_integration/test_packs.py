@@ -26,7 +26,7 @@ from nortpole.work.tasks import api as tasks
 from nortpole.work.tasks import execution
 from nortpole.work.tasks.models import NortPoleTask
 from nortpole.work.tasks.planner import PlanResult
-from tests.nortpole_integration._runs import evaluate_to_end, run_to_end
+from tests.nortpole_integration._runs import evaluate_to_end, plan_to_end, run_to_end
 from tests.nortpole_integration.test_tasks_flow import _up
 
 pytestmark = pytest.mark.skipif(not _up(), reason="needs Postgres with the pack tables")
@@ -268,7 +268,7 @@ def test_a_revoked_signer_stops_the_pack_everywhere(signer, person) -> None:  # 
         with pytest.raises(NortPoleError):
             packs.activate(PACK_ID, "1.0.0", user=ADMIN, db_session=s)
         with pytest.raises(NortPoleError) as err, patch.object(tasks, "draft_plan", return_value=PlanResult(["a"], "local")):
-            tasks.start_task(task.id, tasks.VersionOnly(version=task.version), user=u, db_session=s)
+            plan_to_end(s, u, task)
         assert "no longer trusted" in err.value.detail
 
 
@@ -279,7 +279,7 @@ def test_a_pack_runs_only_on_routes_and_data_classes_it_lists(signer, person) ->
         _install_active(s, key, key_id, "1.0.0")  # local and private, public..confidential
         ok = packs.start_from_template(PACK_ID, "receipt-rules", user=u, db_session=s)
         with patch.object(tasks, "draft_plan", return_value=PlanResult(["a", "b"], "local")):
-            started = tasks.start_task(ok.id, tasks.VersionOnly(version=ok.version), user=u, db_session=s)
+            started = plan_to_end(s, u, ok)
         assert started.state.value == "plan_review"
 
         cloud_only = _manifest("2.0.0", requires={"data_classes": ["public", "internal", "confidential"], "route_kinds": ["cloud"]})
@@ -287,7 +287,7 @@ def test_a_pack_runs_only_on_routes_and_data_classes_it_lists(signer, person) ->
         packs.activate(PACK_ID, "2.0.0", user=ADMIN, db_session=s)
         blocked = packs.start_from_template(PACK_ID, "receipt-rules", user=u, db_session=s)
         with pytest.raises(NortPoleError) as err, patch.object(tasks, "draft_plan", side_effect=AssertionError("must not be reached")):
-            tasks.start_task(blocked.id, tasks.VersionOnly(version=blocked.version), user=u, db_session=s)
+            plan_to_end(s, u, blocked)
         assert "cannot run here" in err.value.detail and "route" in err.value.detail
         assert tasks.get_task(blocked.id, user=u, db_session=s).state.value == "draft", "a refused start leaves the draft alone"
 
@@ -296,7 +296,7 @@ def test_a_pack_runs_only_on_routes_and_data_classes_it_lists(signer, person) ->
         packs.activate(PACK_ID, "3.0.0", user=ADMIN, db_session=s)
         blocked2 = packs.start_from_template(PACK_ID, "receipt-rules", user=u, db_session=s)
         with pytest.raises(NortPoleError) as err2:
-            tasks.start_task(blocked2.id, tasks.VersionOnly(version=blocked2.version), user=u, db_session=s)
+            plan_to_end(s, u, blocked2)
         assert "data class" in err2.value.detail
 
 
@@ -329,21 +329,21 @@ def test_a_pack_with_evaluation_cases_runs_only_on_a_model_it_passed(signer, per
         assert not ready.ready_on_current_route and "not been evaluated" in ready.readiness_note
 
         with pytest.raises(NortPoleError) as err, patch.object(tasks, "draft_plan", side_effect=AssertionError("no")):
-            tasks.start_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
+            plan_to_end(s, u, t)
         assert "not passed its evaluation" in err.value.detail
 
         with patch("nortpole.work.packs.evaluation_runs.evaluate", return_value=[CaseResult("q", False, "wrong")]):
             v = evaluate_to_end(s, s.get(User, evaluator), PACK_ID, "1.0.0")
         assert v.evaluations[0].passed is False and "wrong" in v.evaluations[0].failures[0]
         with pytest.raises(NortPoleError) as err2:
-            tasks.start_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
+            plan_to_end(s, u, t)
         assert "did not pass" in err2.value.detail
 
         with patch("nortpole.work.packs.evaluation_runs.evaluate", return_value=[CaseResult("q", True, "passed")]):
             v = evaluate_to_end(s, s.get(User, evaluator), PACK_ID, "1.0.0")
         assert v.evaluations[0].passed and len(v.evaluations) == 1, "a re-run replaces the record for that model"
         with patch.object(tasks, "draft_plan", return_value=PlanResult(["a", "b"], "local")):
-            assert tasks.start_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s).state.value == "plan_review"
+            assert plan_to_end(s, u, t).state.value == "plan_review"
 
         # A different default model has no record, so the pack is not offered there.
         row = s.query(NortPolePackEvaluation).filter_by(pack_id=PACK_ID).one()
@@ -394,7 +394,7 @@ def _run_to_draft(s, u, t, text, cited):  # type: ignore[no-untyped-def]
 
     ev = [Evidence(n=i, doc_id=f"doc-{i}", title=f"Doc {i}", link=None, passage="p") for i in (1, 2)]
     with patch.object(tasks, "draft_plan", return_value=PlanResult(["a", "b"], "local")):
-        t = tasks.start_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
+        t = plan_to_end(s, u, t)
     t = tasks.accept_plan(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
     with patch.object(execution, "gather_evidence", return_value=ev), patch.object(execution, "filter_relevant", side_effect=lambda *a, **k: a[-1]), \
          patch.object(tasks, "recheck_sources", return_value=SimpleNamespace(withheld=False)), \
@@ -511,7 +511,7 @@ def test_a_task_plans_and_drafts_with_its_templates_guides_from_its_version(sign
 
         t = packs.start_from_template(PACK_ID, "receipt-rules", user=u, db_session=s)
         with patch.object(tasks, "draft_plan", fake_plan), patch.object(execution, "draft_answer", fake_draft):
-            t = tasks.start_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
+            t = plan_to_end(s, u, t)
             t = tasks.accept_plan(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
             run_to_end(s, u, t)
         assert seen["plan"] == [("Checking receipts", "Start with the submission deadline.")]
@@ -578,7 +578,7 @@ def test_an_agent_runs_exactly_the_accepted_searches_and_cannot_be_steered_by_a_
         t = packs.start_from_template(PACK_ID, "receipt-rules", user=u, db_session=s)
         with patch.object(planner_mod, "get_default_llm", lambda: llm), \
              patch.object(planner_mod, "enforce_route", lambda *a, **k: type("D", (), {"kind": "local"})()):
-            t = tasks.start_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
+            t = plan_to_end(s, u, t)
         from nortpole.work.packs.agents import DRAFT_LINE
 
         assert t.plan == ["Search: travel receipt deadline", "Search: approval of large claims", DRAFT_LINE], \
@@ -614,7 +614,7 @@ def test_an_agent_with_nothing_to_find_says_so_and_invents_nothing(signer, perso
         t = packs.start_from_template(PACK_ID, "receipt-rules", user=u, db_session=s)
         with patch.object(planner_mod, "get_default_llm", lambda: llm), \
              patch.object(planner_mod, "enforce_route", lambda *a, **k: type("D", (), {"kind": "local"})()):
-            t = tasks.start_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
+            t = plan_to_end(s, u, t)
         t = tasks.accept_plan(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
         with patch.object(evidence_mod, "gather_evidence", lambda *a, **k: []):
             t = run_to_end(s, u, t)
@@ -635,5 +635,5 @@ def test_a_plan_with_no_allowed_step_fails_and_nothing_runs(signer, person) -> N
         t = packs.start_from_template(PACK_ID, "receipt-rules", user=u, db_session=s)
         with patch.object(planner_mod, "get_default_llm", lambda: llm), \
              patch.object(planner_mod, "enforce_route", lambda *a, **k: type("D", (), {"kind": "local"})()):
-            t = tasks.start_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
+            t = plan_to_end(s, u, t)
         assert t.state.value == "plan_failed" and "did not propose any search" in (t.plan_error or "")

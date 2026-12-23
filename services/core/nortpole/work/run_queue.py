@@ -1,8 +1,9 @@
-"""Runs long work outside the web request: task runs and pack evaluations.
+"""Runs long work outside the web request: plans, task runs and pack evaluations.
 
 The saved row is the job, so nothing can be lost between a click and its run, and one
 mechanism serves every setup, with or without background workers. Each API process
-starts a few threads. A thread claims the oldest waiting row with one conditional
+starts a few threads, one of them only for plans: a person waits for a plan at the
+screen, and long runs must not hold it up. A thread claims the oldest waiting row with one conditional
 update, so two threads or two servers never run the same job.
 
 While a job runs, a timer renews its heartbeat, also during a slow model call. A job
@@ -31,6 +32,7 @@ BEAT_SECONDS = 15.0
 STALE_SECONDS = 180.0  # twelve missed beats
 POLL_SECONDS = 5.0  # a click wakes this process at once; polling finds what another process queued
 RECOVER_SECONDS = 30.0
+PLAN = "plan"  # the kind that has a thread of its own
 
 
 @dataclass(frozen=True)
@@ -60,7 +62,7 @@ class JobKind(Protocol):
 
 
 def threads_configured() -> int:
-    """How many runs one API process works on at once. 0 is the administrator's off switch: runs then wait."""
+    """How many runs one API process works on at once, besides one plan. 0 is the administrator's off switch: runs then wait."""
     try:
         return max(0, int(os.environ.get("NORTPOLE_RUN_THREADS", "2")))
     except ValueError:
@@ -69,9 +71,13 @@ def threads_configured() -> int:
 
 def _kinds() -> list[JobKind]:
     from nortpole.work.packs.evaluation_runs import EVALUATION_RUNS
-    from nortpole.work.tasks.execution import TASK_RUNS
+    from nortpole.work.tasks.execution import PLAN_RUNS, TASK_RUNS
 
-    return [TASK_RUNS, EVALUATION_RUNS]
+    return [PLAN_RUNS, TASK_RUNS, EVALUATION_RUNS]
+
+
+def _plan_kinds() -> list[JobKind]:
+    return [kind for kind in _kinds() if kind.name == PLAN]
 
 
 _wake = threading.Condition()
@@ -98,7 +104,7 @@ def wake() -> None:
 
 
 @contextmanager
-def _beating(kind: JobKind, job: Job, tenant_id: str) -> Iterator[Callable[[], bool]]:
+def beating(kind: JobKind, job: Job, tenant_id: str) -> Iterator[Callable[[], bool]]:
     done = threading.Event()
     lost = threading.Event()
 
@@ -121,9 +127,9 @@ def _beating(kind: JobKind, job: Job, tenant_id: str) -> Iterator[Callable[[], b
         t.join(timeout=5)
 
 
-def run_one(tenant_id: str) -> bool:
+def run_one(tenant_id: str, plans_only: bool = False) -> bool:
     """Claim and run one waiting job. False when there is nothing to do."""
-    for kind in _kinds():
+    for kind in _plan_kinds() if plans_only else _kinds():
         if kind.slots is not None and not kind.slots.acquire(blocking=False):
             continue
         try:
@@ -134,7 +140,7 @@ def run_one(tenant_id: str) -> bool:
             with _active_lock:
                 _active[key] = (kind, job, tenant_id)
             try:
-                with _beating(kind, job, tenant_id) as stopped:
+                with beating(kind, job, tenant_id) as stopped:
                     kind.execute(job, stopped)
             finally:
                 with _active_lock:
@@ -162,14 +168,14 @@ def _tenants() -> list[str]:
     return get_all_tenant_ids()
 
 
-def _loop() -> None:
+def _loop(plans_only: bool = False) -> None:
     while not _stopping.is_set():
         worked = False
         seen = _queued
         try:
             for tenant_id in _tenants():
                 CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
-                worked = run_one(tenant_id) or worked
+                worked = run_one(tenant_id, plans_only) or worked
                 if _stopping.is_set():
                     return
         except Exception:
@@ -195,10 +201,11 @@ def _recovery_loop() -> None:
 def start() -> None:
     n = threads_configured()
     if n == 0:
-        logger.warning("NORTPOLE_RUN_THREADS is 0: this process will not run tasks or pack evaluations")
+        logger.warning("NORTPOLE_RUN_THREADS is 0: this process will not draft plans, run tasks or evaluate packs")
         return
     _stopping.clear()
     targets = [threading.Thread(target=_loop, daemon=True, name=f"run-queue-{i}") for i in range(n)]
+    targets.append(threading.Thread(target=_loop, args=(True,), daemon=True, name="run-queue-plans"))
     targets.append(threading.Thread(target=_recovery_loop, daemon=True, name="run-queue-recovery"))
     for t in targets:
         t.start()

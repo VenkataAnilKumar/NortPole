@@ -27,7 +27,7 @@ from nortpole.work.tasks.models import NortPoleTask
 from nortpole.work.tasks.planner import PlanResult
 from nortpole.work.tasks.states import TaskState
 from nortpole.work.workflow_schedules.models import NortPoleWorkflowSchedule
-from tests.nortpole_integration._runs import run_to_end, start_run
+from tests.nortpole_integration._runs import plan_to_end, run_to_end, start_run
 from tests.nortpole_integration.test_packs import PACK_ID, _case, _install_active, evaluator, signer  # noqa: F401
 from tests.nortpole_integration.test_tasks_flow import _up
 from tests.nortpole_integration.test_workflow_schedules import _fire, _new, world  # noqa: F401
@@ -66,7 +66,7 @@ def _accepted(s, uid):  # type: ignore[no-untyped-def]
     u = s.get(User, uid)
     t = api.create_draft(api.TaskDraft(title="Receipts", request="When?"), user=u, db_session=s)
     with patch.object(api, "draft_plan", return_value=PlanResult(["Find", "Draft"], "local")):
-        t = api.start_task(t.id, api.VersionOnly(version=t.version), user=u, db_session=s)
+        t = plan_to_end(s, u, t)
     return u, api.accept_plan(t.id, api.VersionOnly(version=t.version), user=u, db_session=s)
 
 

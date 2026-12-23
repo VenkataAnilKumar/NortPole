@@ -57,8 +57,13 @@ const STATE_LABEL: Record<State, string> = {
   cancelled: "Cancelled",
   superseded: "Replaced by a newer scheduled run",
 };
-// What a running task is doing. No step means that it waits for a free runner.
-const STEP_TEXT: Record<string, "runFindingSources" | "runWritingTheDraft"> = { searching: "runFindingSources", drafting: "runWritingTheDraft" };
+// What the server is doing on a task. No step means that it waits for a free runner.
+const STEP_TEXT: Record<string, "runDraftingThePlan" | "runFindingSources" | "runWritingTheDraft"> = {
+  planning: "runDraftingThePlan",
+  searching: "runFindingSources",
+  drafting: "runWritingTheDraft",
+};
+const isWorking = (state?: State) => state === "planning" || state === "running";
 const RUN_POLL_MS = 2000;
 const LIST_POLL_MS = 15000;
 const ROUTE_LABEL: Record<string, string> = { local: "Local", private: "Private", cloud: "Cloud" };
@@ -410,10 +415,10 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
           )}
         </section>
       )}
-      {task.state === "running" && (
+      {isWorking(task.state) && (
         <div role="status" className="mt-4 rounded-xl bg-background-neutral-01 px-3 py-2" data-testid="run-progress">
           <p className="text-sm font-semibold text-text-05">{workspaceText(STEP_TEXT[task.run_step ?? ""] ?? "runWaitingToStart")}</p>
-          <p className="text-sm text-text-03">{workspaceText("runContinuesIfYouLeave")}</p>
+          <p className="text-sm text-text-03">{workspaceText(task.state === "planning" ? "planContinuesIfYouLeave" : "runContinuesIfYouLeave")}</p>
         </div>
       )}
       {task.state === "run_failed" && task.run_error && (
@@ -429,7 +434,7 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
           {task.state === "draft" && (
             <>
               <ActionButton type="button" className={primary} disabled={!!busy} onClick={() => act("start", "/start", { version: task.version })}>
-                {busy === "start" ? "Drafting a plan…" : "Start"}
+                {busy === "start" ? "Starting…" : "Start"}
               </ActionButton>
               <ActionButton type="button" className={secondary} disabled={!!busy} onClick={() => setEditing(true)}>{workspaceText("edit")}</ActionButton>
             </>
@@ -489,7 +494,7 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
           {task.state === "running" && (
             <ActionButton type="button" className={secondary} disabled={!!busy} onClick={() => act("cancel", "/cancel", { version: task.version })}>{workspaceText("cancelRun")}</ActionButton>
           )}
-          {(task.state === "draft" || task.state === "plan_review" || task.state === "plan_failed" || task.state === "plan_accepted" || task.state === "run_failed" || task.state === "draft_ready") && (
+          {(task.state === "draft" || task.state === "planning" || task.state === "plan_review" || task.state === "plan_failed" || task.state === "plan_accepted" || task.state === "run_failed" || task.state === "draft_ready") && (
             <ActionButton type="button" className={`${secondary} ml-auto`} disabled={!!busy} onClick={() => act("cancel", "/cancel", { version: task.version })}>{workspaceText("cancelDraft")}</ActionButton>
           )}
         </ResponsiveLayout>
@@ -510,7 +515,7 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
 export default function ReviewedTasksPage() {
   const workspaceText = useWorkspaceTranslations("workspaceUi");
   const { data, error, isLoading, mutate } = useSWR<Task[]>(URL, errorHandlingFetcher, {
-    refreshInterval: (rows) => (rows?.some((t) => t.state === "running") ? LIST_POLL_MS : 0),
+    refreshInterval: (rows) => (rows?.some((t) => isWorking(t.state)) ? LIST_POLL_MS : 0),
   });
   const params = useSearchParams();
   const [selected, setSelected] = useState<string | null>(params.get("task"));
@@ -533,12 +538,12 @@ export default function ReviewedTasksPage() {
 
   // Follow the open task while it runs, then reload everything that shows its result.
   const { data: followed } = useSWR<Task>(
-    opened?.state === "running" ? `${URL}/${encodeURIComponent(opened.id)}` : null,
+    isWorking(opened?.state) && opened ? `${URL}/${encodeURIComponent(opened.id)}` : null,
     errorHandlingFetcher,
     {
       refreshInterval: RUN_POLL_MS,
       onSuccess: (t) => {
-        if (t.state !== "running") void refreshTasks();
+        if (!isWorking(t.state)) void refreshTasks();
       },
     }
   );

@@ -28,7 +28,7 @@ from nortpole.work.tasks.evidence import Evidence
 from nortpole.work.tasks.models import NortPoleTask
 from nortpole.work.tasks.planner import PlanResult
 from nortpole.work.tasks.states import TaskState
-from tests.nortpole_integration._runs import run_to_end
+from tests.nortpole_integration._runs import plan_to_end, run_to_end
 from tests.nortpole_integration.test_group_access import _doc, _source
 from tests.nortpole_integration.test_tasks_flow import _up
 
@@ -71,7 +71,7 @@ def _ready(s, uid, draft="Receipts are due in 30 days [1]."):  # type: ignore[no
     u = s.get(User, uid)
     t = api.create_draft(api.TaskDraft(title="Receipt rules", request="When are receipts due?"), user=u, db_session=s)
     with patch.object(api, "draft_plan", return_value=PlanResult(["Find", "Draft"], "local")):
-        t = api.start_task(t.id, api.VersionOnly(version=t.version), user=u, db_session=s)
+        t = plan_to_end(s, u, t)
     t = api.accept_plan(t.id, api.VersionOnly(version=t.version), user=u, db_session=s)
     ev = [Evidence(n=1, doc_id=DOC, title="Receipt rules doc", link="https://example.com/r", passage="Due in 30 days.")]
     # The relevance check asks the live model; these tests are about approval and export, so it is left out.

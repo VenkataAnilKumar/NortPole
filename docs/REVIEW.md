@@ -601,9 +601,32 @@ The rest of step 0 of the [agent quality and catalog plan](07-implementation/Nor
 
 **Still open**
 
-- Drafting a plan ("Start") is still one request. If the server stops during it, the task stays in `planning` and its owner cannot move it. This was so before.
+- Drafting a plan ("Start") is still one request. If the server stops during it, the task stays in `planning` and its owner cannot move it. This was so before. (Fixed the same day; see the next section.)
 - A cancelled run keeps its thread until the model call it is waiting for ends, at most about a minute for each call.
 - An evaluation cannot be cancelled.
 - The new texts are in English in all nine language files, like most of that section.
 
 **Not tested:** the setup with a search index and background workers, more than one API server at once outside the database tests, and a schedule falling due during a long run (they share no thread, but it was not tried).
+
+## Background plans, 2026-12-23
+
+This closes the first open point of the section above. "Start" now returns at once, and the plan is drafted in the same way as a run: the saved task is the job, it has a heartbeat, its owner can cancel it, and a plan whose server died is marked failed after 3 minutes. The owner then chooses "Revise" and starts it again.
+
+- **A thread of its own.** Each API process drafts one plan beside its runs. Without it, two long runs would have made "Start" wait for minutes.
+- **Schedules** still draft the plan in their own worker, now with a heartbeat. If that worker dies, any API server fails the plan, and "Check outcome" in the history can then tell what happened.
+- **Upgrade.** The migration `f4b8d6e02c15` (reversible) marks tasks stuck in `planning` as failed, so their owners can use them again.
+- **For callers.** `POST /tasks/{id}/start` returns the task in `planning`, not a finished plan. The drafts page was its only caller here, and it is updated.
+
+**Found and handled during the work** (review by the author, not independent):
+
+| Severity | Finding | Fix |
+| --- | --- | --- |
+| Major | A plan cancelled while a schedule drafted it would have been read as "refused before planning", and the task deleted | The run is recorded as skipped, the task is kept, and it does not count towards pausing the schedule |
+| Major | A task that had run before kept its old heartbeat, so its next plan would have been taken for a dead one | Cleared at the start |
+| Minor | A database error while a schedule drafted a plan left the session unusable, so the run was recorded as interrupted | Rolled back first, and recorded as a failed plan |
+
+**Tests.** 13 database tests and 2 unit tests are new. Six guards were removed one at a time to confirm that a test fails without each. The database tests for tasks, runs, schedules, packs, sends and second approval pass; one is skipped because it needs a search index. The database tests do not run in CI.
+
+**Live, on `qwen2.5:7b`:** "Start" returned in 0.06 seconds and the plan was ready after 18. In a browser, a plan appeared after "Start" without a reload, and cancelling worked. The page was checked at 390 and 1280 wide, in light and dark, with no overflow and no axe violations. Killing the server left two plans in `planning`; both were marked failed 3 minutes later, and one was revised and started again and got its plan.
+
+**Still open:** a cancelled plan keeps its thread until its model call ends, at most about a minute. **Not tested:** a schedule's worker killed as a real process (the test simulates it), and several API servers together.

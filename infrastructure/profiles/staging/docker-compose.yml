@@ -49,7 +49,7 @@ services:
       REDIS_HOST: redis
       USER_AUTH_SECRET: ${USER_AUTH_SECRET:?set USER_AUTH_SECRET}
       ENCRYPTION_KEY_SECRET: ${ENCRYPTION_KEY_SECRET:?set ENCRYPTION_KEY_SECRET}
-      NORTPOLE_RUN_THREADS: ${NORTPOLE_RUN_THREADS:-2}   # task runs and pack evaluations at once; 0 turns them off
+      NORTPOLE_RUN_THREADS: ${NORTPOLE_RUN_THREADS:-2}   # task runs and pack evaluations at once, beside one plan; 0 turns all of them off
       WEB_DOMAIN: ${WEB_DOMAIN:-http://localhost:3000}   # the address people use; OAuth sign-in returns to it
       AUTH_TYPE: basic
       DISABLE_VECTOR_DB: "true"

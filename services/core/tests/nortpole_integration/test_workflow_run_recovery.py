@@ -100,17 +100,17 @@ def test_retry_refuses_changed_workflows_and_recorded_external_actions(world) ->
 
 
 def test_check_outcome_recovers_committed_plan_after_worker_error(world) -> None:  # type: ignore[no-untyped-def]
-    plan_task = tasks_api.plan_task
+    plan = tasks_api.plan_scheduled_task
 
     def stop_after_plan(*args, **kwargs):
-        plan_task(*args, **kwargs)
+        plan(*args, **kwargs)
         raise RuntimeError("Worker stopped after saving the plan")
 
     with get_session_with_current_tenant() as db:
         owner = db.get(User, world["ann"])
         schedule = _new(db, owner)
         with (patch.object(tasks_api, "draft_plan", return_value=PLAN),
-              patch.object(tasks_api, "plan_task", side_effect=stop_after_plan),
+              patch.object(tasks_api, "plan_scheduled_task", side_effect=stop_after_plan),
               pytest.raises(RuntimeError, match="stopped")):
             runner.fire_one(db, schedule.id, manual_version=schedule.version)
 
