@@ -61,7 +61,7 @@ def _sources_are_open():  # type: ignore[no-untyped-def]
     the recheck itself is covered in test_task_approval_export.py."""
     from nortpole.work.tasks.export import AccessCheck
 
-    with patch.object(api, "recheck_cited_sources", return_value=AccessCheck(open_doc_ids=[], withheld=0)):
+    with patch.object(api, "recheck_sources", return_value=AccessCheck(open_doc_ids=[], withheld=0)):
         yield
 
 

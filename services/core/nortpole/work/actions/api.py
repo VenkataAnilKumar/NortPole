@@ -25,8 +25,8 @@ from nortpole.error_handling.error_codes import NortPoleErrorCode
 from nortpole.error_handling.exceptions import NortPoleError
 from nortpole.governance.route_policy.audit import record_audit
 from nortpole.governance.route_policy.policy import DATA_CLASSES, load_policy
-from nortpole.work.tasks.api import _own as _own_task
-from nortpole.work.tasks.export import draft_fingerprint, recheck_cited_sources, to_markdown
+from nortpole.work.tasks.api import _own as _own_task, _refuse_if_withheld
+from nortpole.work.tasks.export import draft_fingerprint, recheck_cited_sources, recheck_sources, to_markdown
 from nortpole.work.tasks.claims import visible_text
 from nortpole.work.tasks.models import NortPoleTask
 from nortpole.work.tasks.states import TaskState
@@ -103,6 +103,8 @@ class ActionView(BaseModel):
     executed_at: datetime.datetime | None
     needs_second_approval: bool = False
     second_approved: bool = False
+    # True when the owner can no longer open a source of the draft: the content is then not returned.
+    withheld: bool = False
 
 
 class SecondQueueItem(BaseModel):
@@ -136,6 +138,15 @@ def _aview(a: NortPoleAction, db: Session) -> ActionView:
     target = db.get(NortPoleActionTarget, a.target_id) if a.target_id else None
     return ActionView.model_validate({**a.as_dict(), "needs_second_approval": bool(target and target.require_second_approval),
                                       "second_approved": a.second_approver_id is not None})
+
+
+def _owner_view(a: NortPoleAction, db: Session, owner: User) -> ActionView:
+    """What the owner may see now. The action keeps a copy of the draft, so it is hidden with it."""
+    view = _aview(a, db)
+    if recheck_sources(db, owner, _own_task(db, a.task_id, owner).draft_sources).withheld:
+        view.withheld = True
+        view.payload = {**view.payload, "markdown": ""}
+    return view
 
 
 def _audit(user: User, action: AuditAction, a: NortPoleAction, summary: str, outcome: AuditOutcome = AuditOutcome.SUCCESS) -> None:
@@ -281,7 +292,7 @@ def list_actions(
     _own_task(db_session, task_id, user)
     rows = db_session.scalars(select(NortPoleAction).where(NortPoleAction.task_id == task_id, NortPoleAction.owner_id == user.id)
                               .order_by(NortPoleAction.created_at.desc()))
-    return [_aview(a, db_session) for a in rows]
+    return [_owner_view(a, db_session, user) for a in rows]
 
 
 @router.post("/tasks/{task_id}/actions")
@@ -293,6 +304,7 @@ def propose_action(
     """Propose sending the approved draft to a registered target. The payload is
     built from the draft here; nothing is sent until the owner approves it."""
     task = _own_task(db_session, task_id, user)
+    _refuse_if_withheld(task)
     if TaskState(task.state) is not TaskState.APPROVED or task.approved_hash != draft_fingerprint(
         task.draft_text or "", task.draft_sources, task.draft_claims
     ):
@@ -361,6 +373,7 @@ def approve_action(
 ) -> ActionView:
     """Approve exactly this payload. A changed payload has a different fingerprint."""
     a = _own_action(db_session, action_id, user)
+    _refuse_if_withheld(_own_task(db_session, a.task_id, user))
     if body.fingerprint != a.fingerprint or a.fingerprint != action_fingerprint(ACTION_NAME, a.target_name, a.payload):
         raise NortPoleError(NortPoleErrorCode.CONFLICT, "What will be sent changed since you read it. Reload and review it again.")
     _require_act(db_session, user, a)
@@ -381,7 +394,7 @@ def cancel_action(
     db_session: Session = Depends(get_session),
 ) -> ActionView:
     a = _own_action(db_session, action_id, user)
-    return _aview(_move(db_session, a, user, body.version, {"proposed", SECOND, "approved", "failed"}, "cancelled"), db_session)
+    return _owner_view(_move(db_session, a, user, body.version, {"proposed", SECOND, "approved", "failed"}, "cancelled"), db_session, user)
 
 
 def _refuse(db: Session, user: User, a: NortPoleAction, message: str, summary: str) -> None:
@@ -397,7 +410,7 @@ def execute_action(
 ) -> ActionView:
     """Send an approved action. Re-checks, at this moment: the destination is
     still enabled and allowed for the workspace's data class (policy), the owner
-    can still open every cited source, and the approval is exact, unexpired and
+    can still open every source of the draft, and the approval is exact, unexpired and
     unused. A failed send can be retried with the same request key."""
     a = _own_action(db_session, action_id, user)
     target = db_session.get(NortPoleActionTarget, a.target_id) if a.target_id else None
@@ -427,9 +440,9 @@ def execute_action(
         raise NortPoleError(NortPoleErrorCode.CONFLICT, "The approval has expired. Cancel and propose the action again.")
     if decision.verdict is not Verdict.ALLOWED and not (a.state == "failed" and decision.verdict is Verdict.ALREADY_USED):
         raise NortPoleError(NortPoleErrorCode.CONFLICT, "This action is not approved to send.")
-    if recheck_cited_sources(db_session, user, task.draft_sources).withheld:
-        _refuse(db_session, user, a, "You can no longer open a source this draft cites, so it cannot be sent.",
-                "Send withheld: a cited source is no longer open to the owner")
+    if recheck_sources(db_session, user, task.draft_sources).withheld:
+        _refuse(db_session, user, a, "You can no longer open a source this draft was written from, so it cannot be sent.",
+                "Send withheld: a source of the draft is no longer open to the owner")
     key = a.idempotency_key or decision.idempotency_key
     if a.state not in ("approved", "failed"):
         raise NortPoleError(NortPoleErrorCode.CONFLICT, f"An action that is {a.state} cannot be sent.")

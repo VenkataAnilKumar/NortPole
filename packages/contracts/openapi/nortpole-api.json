@@ -93,6 +93,11 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "withheld": {
+            "default": false,
+            "title": "Withheld",
+            "type": "boolean"
           }
         },
         "required": [
@@ -5974,7 +5979,7 @@
     },
     "/actions/{action_id}/execute": {
       "post": {
-        "description": "Send an approved action. Re-checks, at this moment: the destination is\nstill enabled and allowed for the workspace's data class (policy), the owner\ncan still open every cited source, and the approval is exact, unexpired and\nunused. A failed send can be retried with the same request key.",
+        "description": "Send an approved action. Re-checks, at this moment: the destination is\nstill enabled and allowed for the workspace's data class (policy), the owner\ncan still open every source of the draft, and the approval is exact, unexpired and\nunused. A failed send can be retried with the same request key.",
         "operationId": "execute_action",
         "parameters": [
           {
@@ -12212,7 +12217,7 @@
     },
     "/tasks/{task_id}/export": {
       "post": {
-        "description": "Export the approved draft as Markdown, after re-checking access to every\ncited source. Withheld if any cited source is no longer open to the owner.",
+        "description": "Export the approved draft as Markdown, after re-checking access to every\nsource it was written from. Withheld if any is no longer open to the owner.",
         "operationId": "export_draft",
         "parameters": [
           {

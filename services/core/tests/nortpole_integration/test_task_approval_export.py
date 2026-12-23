@@ -2,6 +2,7 @@
 the real database."""
 
 import uuid
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import pytest
@@ -227,3 +228,84 @@ def test_a_draft_is_hidden_once_access_to_a_cited_source_is_gone(world) -> None:
             s.commit()
         back = api.get_task(t.id, user=u, db_session=s)
         assert not back.withheld and back.draft_text, "access restored, the draft is visible again"
+
+
+@contextmanager
+def _access_removed(s, world):  # type: ignore[no-untyped-def]
+    s.query(User__UserGroup).filter_by(user_id=world["u"], user_group_id=world["g"]).delete()
+    s.commit()
+    try:
+        yield
+    finally:
+        s.add(User__UserGroup(user_id=world["u"], user_group_id=world["g"]))
+        s.commit()
+
+
+def _assert_hidden(s, u, task_id) -> None:  # type: ignore[no-untyped-def]
+    views = [api.get_task(task_id, user=u, db_session=s)] + [x for x in api.list_tasks(user=u, db_session=s) if x.id == task_id]
+    for v in views:
+        assert v.withheld, v.state
+        assert "30 days" not in v.model_dump_json(), f"draft or passage returned while {v.state.value}"
+
+
+def test_a_hidden_draft_stays_hidden_in_every_state(world) -> None:  # type: ignore[no-untyped-def]
+    with get_session_with_current_tenant() as s:
+        u, t = _ready(s, world["u"])
+        with _access_removed(s, world):
+            for state in TaskState:
+                s.query(NortPoleTask).filter_by(id=t.id).update({"state": state.value})
+                s.commit()
+                _assert_hidden(s, u, t.id)
+
+
+def test_a_hidden_draft_stays_hidden_after_edit_and_cancel(world) -> None:  # type: ignore[no-untyped-def]
+    with get_session_with_current_tenant() as s:
+        u, t = _ready(s, world["u"])
+        u, t2 = _ready(s, world["u"])
+        with _access_removed(s, world):
+            back = api.revise_plan(t.id, api.Revise(version=t.version), user=u, db_session=s)
+            assert back.state is TaskState.DRAFT and back.withheld and back.draft_text is None
+            _assert_hidden(s, u, t.id)
+            gone = api.cancel_task(t2.id, api.VersionOnly(version=t2.version), user=u, db_session=s)
+            assert gone.state is TaskState.CANCELLED and gone.withheld and gone.draft_text is None
+
+
+def test_losing_a_source_the_draft_found_but_did_not_cite_hides_it_too(world) -> None:  # type: ignore[no-untyped-def]
+    with get_session_with_current_tenant() as s:
+        u, t = _ready(s, world["u"])
+        t = api.edit_ready_draft(t.id, api.DraftEdit(version=t.version, text="Ask finance."), user=u, db_session=s)
+        t = api.decide_claim(t.id, 0, api.ClaimDecision(version=t.version, decision="keep"), user=u, db_session=s)
+        t = api.approve_draft(t.id, api.Approve(version=t.version, draft_hash=t.draft_hash), user=u, db_session=s)
+        assert not t.draft_sources[0]["cited"]
+        with _access_removed(s, world):
+            _assert_hidden(s, u, t.id)
+            with pytest.raises(NortPoleError) as err:
+                api.export_draft(t.id, api.VersionOnly(version=t.version), user=u, db_session=s)
+            assert "withheld" in err.value.detail
+
+
+def test_a_list_with_one_citation_needs_a_decision_and_keeps_its_layout(world) -> None:  # type: ignore[no-untyped-def]
+    draft = "## Rules\n\n- Receipts are due in 30 days [1]\n- The CEO approved a bonus\n- Late receipts are fine"
+    with get_session_with_current_tenant() as s:
+        u, t = _ready(s, world["u"], draft)
+        with pytest.raises(NortPoleError) as err:
+            api.approve_draft(t.id, api.Approve(version=t.version, draft_hash=t.draft_hash), user=u, db_session=s)
+        assert "2 unsupported" in err.value.detail
+        by_text = {c["text"]: c["i"] for c in t.draft_claims}
+        t = api.decide_claim(t.id, by_text["The CEO approved a bonus"], api.ClaimDecision(version=t.version, decision="remove"), user=u, db_session=s)
+        t = api.decide_claim(t.id, by_text["Late receipts are fine"], api.ClaimDecision(version=t.version, decision="keep"), user=u, db_session=s)
+        assert t.draft_text == "## Rules\n\n- Receipts are due in 30 days [1]\n- Late receipts are fine"
+        a = api.approve_draft(t.id, api.Approve(version=t.version, draft_hash=t.draft_hash), user=u, db_session=s)
+        out = api.export_draft(t.id, api.VersionOnly(version=a.version), user=u, db_session=s)
+        assert "- Receipts are due in 30 days [1]\n- Late receipts are fine _(unsupported)_\n" in out.markdown
+
+
+def test_removing_the_only_unsupported_sentence_meets_the_pack_rule(world) -> None:  # type: ignore[no-untyped-def]
+    with get_session_with_current_tenant() as s:
+        u, t = _ready(s, world["u"], "Receipts are due in 30 days [1]. Late receipts are fine.")
+        s.query(NortPoleTask).filter_by(id=t.id).update(
+            {"review_rules": [{"kind": "all_claims_supported", "value": None, "severity": "block", "message": "Support every claim."}]})
+        s.commit()
+        t = api.decide_claim(t.id, 1, api.ClaimDecision(version=t.version, decision="remove"), user=u, db_session=s)
+        assert [r["passed"] for r in t.rule_results] == [True]
+        assert api.approve_draft(t.id, api.Approve(version=t.version, draft_hash=t.draft_hash), user=u, db_session=s).state is TaskState.APPROVED
