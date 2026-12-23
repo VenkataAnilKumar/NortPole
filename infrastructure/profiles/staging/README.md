@@ -113,6 +113,18 @@ To switch all of this off, set it to `0`. Plans and runs that people start then 
 
 Restarting the API ends the plans and runs in progress as failed, with a message to try again. If the server is killed instead, the same happens about three minutes after another API process, or the same one, is up. Plans and runs that were still waiting are kept. A schedule drafts its plan in its own worker; if that worker dies, an API process fails the plan in the same way.
 
+## Checking the claims of a draft
+
+After a run, each sentence that cites a source is compared with it, and the sources with each other. It is a job like a run: it uses the same threads, continues when the browser is closed, and the draft can be read meanwhile. It uses the default model and follows the route policy. The results only warn, unless a pack has the `claims_checked` rule.
+
+| `NORTPOLE_CLAIM_CHECK` | What happens |
+| --- | --- |
+| `full` (default) | Numbers, dates and corrections are checked by code; claims and disagreeing sources by the model |
+| `basic` | Only what code can check. No model call, so nothing is ever shown as supported |
+| `off` | No check. Every cited sentence shows "Not checked" |
+
+It adds one model call for the sources and at least one for every four sentences. `NORTPOLE_CLAIM_CHECK_TIMEOUT_S` (default 180) is the limit for each call; raise it for a slow model server.
+
 ## Use a model server on the same machine
 
 The API container can reach a model server on the host as `http://host.docker.internal:<port>` (the compose file maps that name). In the admin console add an OpenAI-compatible provider with that base URL, set a default model, and mark the route local under Route policy. The server must listen on an address the container network can reach (for Ollama, `OLLAMA_HOST=0.0.0.0:11434`).

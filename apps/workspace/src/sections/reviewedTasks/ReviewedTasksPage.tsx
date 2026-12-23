@@ -10,11 +10,12 @@ import useSWR, { mutate as mutateCache } from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { invalidateNotificationCaches } from "@/lib/notifications/api";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { CheckFooter, ClaimCheck, type ClaimResult, type DraftCheck, isFlagged, SourceWarnings } from "@/sections/reviewedTasks/ClaimCheck";
 import TaskActions from "@/sections/reviewedTasks/TaskActions";
 
 const URL = "/api/tasks";
 
-type State = "draft" | "planning" | "plan_review" | "plan_accepted" | "plan_failed" | "running" | "draft_ready" | "run_failed" | "approved" | "cancelled" | "superseded";
+type State = "draft" | "planning" | "plan_review" | "plan_accepted" | "plan_failed" | "running" | "reworking" | "draft_ready" | "run_failed" | "approved" | "cancelled" | "superseded";
 
 interface Task {
   id: string;
@@ -39,7 +40,8 @@ interface Task {
   withheld: boolean;
   withheld_message: string | null;
   rule_results?: { kind: string; severity: "block" | "warn"; message: string; passed: boolean; detail: string }[];
-  draft_claims: { i: number; text: string; sep?: string; cites: number[]; status: "supported" | "unsupported" | "notice" | "heading" | "layout"; decision: "keep" | "remove" | null }[] | null;
+  draft_claims: { i: number; text: string; sep?: string; cites: number[]; status: "supported" | "unsupported" | "notice" | "heading" | "layout"; decision: "keep" | "remove" | null; reason?: string | null; check?: ClaimResult }[] | null;
+  draft_check: DraftCheck | null;
   approved_at: string | null;
   exported_at: string | null;
 }
@@ -51,6 +53,7 @@ const STATE_LABEL: Record<State, string> = {
   plan_accepted: "Plan accepted",
   plan_failed: "Plan failed",
   running: "Running",
+  reworking: "Checking the draft",
   draft_ready: "Draft ready",
   run_failed: "Run failed",
   approved: "Approved",
@@ -58,12 +61,14 @@ const STATE_LABEL: Record<State, string> = {
   superseded: "Replaced by a newer scheduled run",
 };
 // What the server is doing on a task. No step means that it waits for a free runner.
-const STEP_TEXT: Record<string, "runDraftingThePlan" | "runFindingSources" | "runWritingTheDraft"> = {
+const STEP_TEXT: Record<string, "runDraftingThePlan" | "runFindingSources" | "runWritingTheDraft" | "runCheckingTheDraft"> = {
   planning: "runDraftingThePlan",
   searching: "runFindingSources",
   drafting: "runWritingTheDraft",
+  checking: "runCheckingTheDraft",
 };
-const isWorking = (state?: State) => state === "planning" || state === "running";
+const isWorking = (state?: State) => state === "planning" || state === "running" || state === "reworking";
+const LEAVE_TEXT = { planning: "planContinuesIfYouLeave", running: "runContinuesIfYouLeave", reworking: "checkContinuesIfYouLeave" } as const;
 const RUN_POLL_MS = 2000;
 const LIST_POLL_MS = 15000;
 const ROUTE_LABEL: Record<string, string> = { local: "Local", private: "Private", cloud: "Cloud" };
@@ -75,7 +80,7 @@ const secondary = "min-h-11 rounded-xl border border-border-02 px-4 text-sm font
 
 type TaskRequest =
   | { title: string; request: string; desired_output: string; version?: number }
-  | { version: number; note?: string; draft_hash?: string | null; decision?: "keep" | "remove" };
+  | { version: number; note?: string; draft_hash?: string | null; decision?: "keep" | "remove"; reason?: string };
 
 async function call(path: string, method: string, body: TaskRequest): Promise<Task> {
   const res = await fetch(path, {
@@ -158,6 +163,8 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
   const [draftText, setDraftText] = useState(task.draft_text ?? "");
   const latestBy = task.draft_versions?.[task.draft_versions.length - 1]?.by ?? "model";
   const openClaims = (task.draft_claims ?? []).filter((c) => c.status === "unsupported" && c.decision === null).length;
+  // A pack can require the check, and then a sentence nobody could check needs a decision too.
+  const checkRequired = (task.rule_results ?? []).some((r) => r.kind === "claims_checked" && r.severity === "block");
 
   const exportDraft = async () => {
     setBusy("export");
@@ -249,7 +256,13 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
           {task.withheld_message}
         </p>
       )}
-      {task.draft_text && (task.state === "draft_ready" || task.state === "approved") && (
+      {isWorking(task.state) && (
+        <div role="status" className="mt-4 rounded-xl bg-background-neutral-01 px-3 py-2" data-testid="run-progress">
+          <p className="text-sm font-semibold text-text-05">{workspaceText(STEP_TEXT[task.run_step ?? ""] ?? "runWaitingToStart")}</p>
+          <p className="text-sm text-text-03">{workspaceText(LEAVE_TEXT[task.state as keyof typeof LEAVE_TEXT])}</p>
+        </div>
+      )}
+      {task.draft_text && (task.state === "reworking" || task.state === "draft_ready" || task.state === "approved") && (
         <section className="mt-5 border-t border-border-01 pt-4" aria-labelledby="draft-h" data-testid="task-draft">
           <h3 id="draft-h" className="mb-2 text-sm font-semibold text-text-05">{workspaceText("draft")}<span className="ml-2 font-normal text-text-03" data-testid="draft-version">
               version {task.draft_version ?? 1}
@@ -260,6 +273,7 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
                   : ""}
             </span>
           </h3>
+          {!editingDraft && <SourceWarnings check={task.draft_check} claims={task.draft_claims} />}
           {editingDraft ? (
             <ResponsiveLayout display="flex" className="flex-col gap-2">
               <label className="flex flex-col gap-1 text-sm font-medium text-text-05">{workspaceText("editTheDraftCiteOnlyTheNumberedSourcesBelow")}<NativeTextArea
@@ -316,20 +330,24 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
                 return (
                   <li
                     key={c.i}
-                    className={`rounded-xl border px-3 py-2 text-sm ${c.status === "unsupported" ? "border-status-warning-02" : "border-border-01"}`}
+                    className={`rounded-xl border px-3 py-2 text-sm ${c.status === "unsupported" || (isFlagged(c.check) && c.decision === null) ? "border-status-warning-02" : "border-border-01"}`}
                   >
                     <span className={removed ? "text-text-03 line-through" : "text-text-05"}>{marker ? `${marker} ${c.text}` : c.text}</span>
-                    <span className="ml-2 text-xs text-text-03">
+                    <ClaimCheck
+                      claim={c}
+                      canDecide={task.state === "draft_ready" && (checkRequired || isFlagged(c.check))}
+                      busy={!!busy}
+                      onDecide={(decision, reason) => act(`${decision}-${c.i}`, `/claims/${c.i}`, { version: task.version, decision, reason })}
+                    />
+                    {!c.check && <span className="ml-2 text-xs text-text-03">
                       {c.status === "notice"
                         ? "notice"
-                        : c.status === "supported"
-                        ? "supported"
                         : removed
                           ? "unsupported · removed"
                           : c.decision === "keep"
                             ? "unsupported · kept, labelled in the export"
                             : "unsupported · needs your decision"}
-                    </span>
+                    </span>}
                     {needsDecision && (
                       <ResponsiveLayout as="span" display="inlineFlex" className="ml-2 gap-1">
                         <ActionButton
@@ -353,6 +371,16 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
           ) : (
             <p className="whitespace-pre-wrap text-sm text-text-05">{task.draft_text}</p>
           )}
+          {!editingDraft && (
+            <CheckFooter
+              check={task.draft_check}
+              claims={task.draft_claims}
+              sources={task.draft_sources?.length ?? 0}
+              canCheck={task.state === "draft_ready"}
+              busy={!!busy}
+              onCheck={() => act("check", "/check", { version: task.version })}
+            />
+          )}
           {task.draft_sources && task.draft_sources.length > 0 ? (
             <ol className="mt-3 space-y-1 text-xs text-text-03" aria-label={workspaceText("sources")} data-testid="task-sources">
               {task.draft_sources.map((src) => (
@@ -364,6 +392,9 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
                     src.title
                   )}
                   {!src.cited && <span className="ml-1">{workspaceText("foundButNotCited")}</span>}
+                  {task.draft_check?.corrections.includes(src.n) && (
+                    <span className="ml-2 text-status-text-warning-05" data-testid="source-correction">{workspaceText("checkSourceIsACorrection")}</span>
+                  )}
                   {src.flagged && (
                     <span className="ml-2 text-status-text-warning-05" data-testid="source-flagged">{workspaceText("containsTextThatReadsLikeAnInstructionToThe")}</span>
                   )}
@@ -414,12 +445,6 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
             </p>
           )}
         </section>
-      )}
-      {isWorking(task.state) && (
-        <div role="status" className="mt-4 rounded-xl bg-background-neutral-01 px-3 py-2" data-testid="run-progress">
-          <p className="text-sm font-semibold text-text-05">{workspaceText(STEP_TEXT[task.run_step ?? ""] ?? "runWaitingToStart")}</p>
-          <p className="text-sm text-text-03">{workspaceText(task.state === "planning" ? "planContinuesIfYouLeave" : "runContinuesIfYouLeave")}</p>
-        </div>
       )}
       {task.state === "run_failed" && task.run_error && (
         <p role="alert" className="mt-4 text-sm text-status-text-error-05">{task.run_error}</p>
@@ -493,6 +518,9 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
           )}
           {task.state === "running" && (
             <ActionButton type="button" className={secondary} disabled={!!busy} onClick={() => act("cancel", "/cancel", { version: task.version })}>{workspaceText("cancelRun")}</ActionButton>
+          )}
+          {task.state === "reworking" && (
+            <ActionButton type="button" className={secondary} disabled={!!busy} onClick={() => act("stop-check", "/check/stop", { version: task.version })}>{workspaceText("checkStop")}</ActionButton>
           )}
           {(task.state === "draft" || task.state === "planning" || task.state === "plan_review" || task.state === "plan_failed" || task.state === "plan_accepted" || task.state === "run_failed" || task.state === "draft_ready") && (
             <ActionButton type="button" className={`${secondary} ml-auto`} disabled={!!busy} onClick={() => act("cancel", "/cancel", { version: task.version })}>{workspaceText("cancelDraft")}</ActionButton>

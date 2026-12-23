@@ -71,7 +71,7 @@ const OUTCOME: Record<string, string> = {
   no_new_csv: "Skipped", drive_skipped: "Skipped",
 };
 const TASK: Record<string, string> = {
-  plan_review: "waiting for you", plan_accepted: "accepted", running: "running", draft_ready: "draft ready",
+  plan_review: "waiting for you", plan_accepted: "accepted", running: "running", reworking: "checking the draft", draft_ready: "draft ready",
   run_failed: "run failed", approved: "approved", superseded: "replaced by a newer run", cancelled: "cancelled",
   plan_failed: "no plan", draft: "sent back to edit",
 };

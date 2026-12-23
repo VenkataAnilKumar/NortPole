@@ -24,6 +24,7 @@ from nortpole.db.notification import create_notification
 from nortpole.error_handling.error_codes import NortPoleErrorCode
 from nortpole.error_handling.exceptions import NortPoleError
 from nortpole.governance.route_policy.audit import record_audit
+from nortpole.work.tasks import checker, checking
 from nortpole.work.tasks.models import NortPoleTask
 from nortpole.work.tasks.claims import (
     KEEP,
@@ -68,10 +69,12 @@ class TaskView(BaseModel):
     draft_sources: list[dict] | None = None
     draft_route: str | None = None
     run_error: str | None = None
-    run_step: str | None = None  # while running: searching or drafting; empty while the run waits to start
+    run_step: str | None = None  # while working: planning, searching, drafting or checking; empty while it waits to start
     drafted_at: datetime.datetime | None = None
     draft_hash: str | None = None
     draft_claims: list[dict] | None = None
+    # Disagreeing sources, corrections, and how the check went. Each claim carries its own result as `check`.
+    draft_check: dict | None = None
     draft_version: int | None = None
     draft_versions: list[dict] | None = None
     approved_hash: str | None = None
@@ -136,7 +139,7 @@ class Revise(BaseModel):
     note: str = ""
 
 
-WITHHELD_FIELDS = ("draft_text", "draft_claims", "draft_sources", "draft_versions", "draft_hash")
+WITHHELD_FIELDS = ("draft_text", "draft_claims", "draft_check", "draft_sources", "draft_versions", "draft_hash")
 
 
 def _withheld_count(t: NortPoleTask) -> int:
@@ -164,10 +167,13 @@ def _view(t: NortPoleTask) -> TaskView:
             f"You can no longer open {n} source(s) this draft was written from, so the draft is hidden. "
             "Ask for access again, or revise the task and run it again."
         )
-    elif t.review_rules and t.state in (TaskState.DRAFT_READY.value, TaskState.APPROVED.value):
-        from nortpole.work.packs.review_rules import evaluate
+    else:
+        data["draft_claims"] = claims = checking.with_results(t.draft_claims, t.draft_sources, t.draft_check)
+        data["draft_check"] = checking.public(t.draft_check)
+        if t.review_rules and t.state in (TaskState.DRAFT_READY.value, TaskState.APPROVED.value):
+            from nortpole.work.packs.review_rules import evaluate
 
-        data["rule_results"] = evaluate(t.review_rules, t.draft_text, t.draft_sources, t.draft_claims)
+            data["rule_results"] = evaluate(t.review_rules, t.draft_text, t.draft_sources, claims)
     data.pop("review_rules", None)
     return TaskView.model_validate(data)
 
@@ -242,14 +248,16 @@ def _move(db: Session, task_id: UUID, user: User, version: int, action: TaskActi
     db.commit()
     db.expire_all()
     task = _own(db, task_id, user)
-    if action in {TaskAction.RUN_FAILED, TaskAction.DRAFT_DONE}:
+    first_check = action in {TaskAction.CHECK_DONE, TaskAction.CHECK_STOP} and not checking.is_repeat(task.draft_check)
+    if action in {TaskAction.RUN_FAILED, TaskAction.DRAFT_DONE} or first_check:
         notify_scheduled_task_result(db, task)
     return task
 
 
-def _audit(user: User, action: AuditAction, task: NortPoleTask, summary: str, outcome: AuditOutcome = AuditOutcome.SUCCESS) -> None:
+def _audit(user: User, action: AuditAction, task: NortPoleTask, summary: str, outcome: AuditOutcome = AuditOutcome.SUCCESS,
+           details: dict | None = None) -> None:
     # Title and request text stay out of the audit record.
-    record_audit(action, outcome, actor=user, summary=summary, resource_type="task", resource_id=str(task.id))
+    record_audit(action, outcome, actor=user, summary=summary, details=details, resource_type="task", resource_id=str(task.id))
 
 
 @router.get("")
@@ -530,14 +538,16 @@ def approve_draft(
     if task.review_rules:
         from nortpole.work.packs.review_rules import blocking_failures, evaluate
 
-        failed = blocking_failures(evaluate(task.review_rules, task.draft_text, task.draft_sources, task.draft_claims))
+        checked = checking.with_results(task.draft_claims, task.draft_sources, task.draft_check)
+        failed = blocking_failures(evaluate(task.review_rules, task.draft_text, task.draft_sources, checked))
         if failed:
             _audit(user, AuditAction.TASK_APPROVE, task, f"Approval refused: {len(failed)} pack review rule(s) not met", AuditOutcome.DENIED)
             raise NortPoleError(NortPoleErrorCode.CONFLICT,
                                 "The pack's review rules are not met: " + "; ".join(f["message"] for f in failed))
     task = _move(db_session, task_id, user, body.version, TaskAction.APPROVE,
                  approved_hash=body.draft_hash, approved_at=func.now())
-    _audit(user, AuditAction.TASK_APPROVE, task, f"Approved draft {body.draft_hash[:12]}")
+    _audit(user, AuditAction.TASK_APPROVE, task, f"Approved draft {body.draft_hash[:12]}",
+           details={"claims": checking.counts(task.draft_claims, task.draft_sources, task.draft_check)})
     return _view(task)
 
 
@@ -580,9 +590,22 @@ def export_draft(
                         ))
 
 
+MAX_REASON = 300
+
+
 class ClaimDecision(BaseModel):
     version: int
     decision: str
+    # Why a sentence stays although the check did not confirm it. Shown in the export.
+    reason: str = ""
+
+    @field_validator("reason")
+    @classmethod
+    def _r(cls, v: str) -> str:
+        v = " ".join(v.split()).replace("|", "/")  # one line, and no table cell of its own
+        if len(v) > MAX_REASON:
+            raise ValueError(f"A reason can be at most {MAX_REASON} characters.")
+        return v
 
     @field_validator("decision")
     @classmethod
@@ -598,8 +621,9 @@ def decide_claim(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> TaskView:
-    """Keep an unsupported claim (it is labelled unsupported in the export) or
-    remove it from the draft. Either way the draft's fingerprint changes."""
+    """Keep or remove a claim that has no source, or that the check did not confirm.
+    Kept ones are labelled in the export; one that cites a source is kept only with a
+    written reason. Either way the draft's fingerprint changes."""
     task = _own(db_session, task_id, user)
     _refuse_if_withheld(task)
     if TaskState(task.state) is not TaskState.DRAFT_READY:
@@ -608,16 +632,24 @@ def decide_claim(
     target = next((c for c in claims if c["i"] == claim_index), None)
     if target is None:
         raise NortPoleError(NortPoleErrorCode.NOT_FOUND, "Claim not found.")
-    if target["status"] != "unsupported":
-        raise NortPoleError(NortPoleErrorCode.INVALID_INPUT, "Only unsupported claims need a decision.")
+    sources = [dict(x) for x in (task.draft_sources or [])]
+    if target["status"] == "supported":
+        if checking.result_of(target, sources, task.draft_check)["result"] == checker.SUPPORTED:
+            raise NortPoleError(NortPoleErrorCode.INVALID_INPUT, "The check found this claim in its source, so it needs no decision.")
+        if body.decision == KEEP and not body.reason:
+            raise NortPoleError(NortPoleErrorCode.INVALID_INPUT, "Write why this claim can stay.")
+        target["reason"] = body.reason if body.decision == KEEP else None
+    elif target["status"] != "unsupported":
+        raise NortPoleError(NortPoleErrorCode.INVALID_INPUT, "Only claims need a decision.")
     target["decision"] = body.decision
+    _mark_cited(sources, claims)
     text_now = visible_text(claims)
     result = db_session.execute(
         update(NortPoleTask)
         .where(NortPoleTask.id == task_id, NortPoleTask.owner_id == user.id,
                NortPoleTask.state == TaskState.DRAFT_READY.value, NortPoleTask.version == body.version)
-        .values(draft_claims=claims, draft_text=text_now,
-                draft_hash=draft_fingerprint(text_now, task.draft_sources, claims),
+        .values(draft_claims=claims, draft_text=text_now, draft_sources=sources,
+                draft_hash=draft_fingerprint(text_now, sources, claims),
                 version=NortPoleTask.version + 1, updated_at=func.now())
         .execution_options(synchronize_session=False)
     )
@@ -627,6 +659,45 @@ def decide_claim(
     db_session.commit()
     db_session.expire_all()
     return _view(_own(db_session, task_id, user))
+
+
+def _mark_cited(sources: list[dict], claims: list[dict]) -> None:
+    """A source counts as cited only while a sentence that is still in the draft cites it."""
+    cited = {n for c in claims if c.get("decision") != REMOVE for n in c["cites"]}
+    for s in sources:
+        s["cited"] = int(s["n"]) in cited
+
+
+@router.post("/{task_id}/check")
+def check_draft_claims(
+    task_id: UUID, body: VersionOnly,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> TaskView:
+    """Check the sentences that have no result yet: edited ones, and those an earlier check did not get to. Returns
+    at once; the check runs in the background and the draft goes back to its owner, whatever the outcome."""
+    from nortpole.work import run_queue
+
+    task = _own(db_session, task_id, user)
+    _refuse_if_withheld(task)
+    if checker.mode() == "off":
+        raise NortPoleError(NortPoleErrorCode.CONFLICT, "An administrator turned off checking claims.")
+    if TaskState(task.state) is TaskState.DRAFT_READY and not checking.missing(task.draft_claims, task.draft_sources, task.draft_check):
+        raise NortPoleError(NortPoleErrorCode.CONFLICT, "Everything in this draft is already checked.")
+    task = _move(db_session, task_id, user, body.version, TaskAction.CHECK, run_step=None, run_heartbeat_at=None,
+                 draft_check=checking.repeat(task.draft_check))
+    run_queue.wake()
+    return _view(task)
+
+
+@router.post("/{task_id}/check/stop")
+def stop_draft_check(
+    task_id: UUID, body: VersionOnly,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> TaskView:
+    """Stop checking and go on with the draft. Results found so far stay; the rest is not checked."""
+    return _view(_move(db_session, task_id, user, body.version, TaskAction.CHECK_STOP, run_step=None))
 
 
 MAX_DRAFT = 20000
@@ -669,9 +740,7 @@ def edit_ready_draft(
             "These citations do not match a source of this run: " + ", ".join(f"[{n}]" for n in bad),
         )
     claims = carry_decisions(split_claims(body.text), task.draft_claims)
-    cited = {n for c in claims for n in c["cites"]}
-    for x in sources:
-        x["cited"] = int(x["n"]) in cited
+    _mark_cited(sources, claims)
     text_now = visible_text(claims)
     fp = draft_fingerprint(text_now, sources, claims)
     new_v = (task.draft_version or 1) + 1

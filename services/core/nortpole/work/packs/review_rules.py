@@ -32,6 +32,11 @@ def evaluate(rules: list[dict[str, Any]] | None, text: str | None, sources: list
         elif kind == "all_claims_supported":
             bad = sum(1 for c in (claims or []) if c.get("status") == "unsupported" and c.get("decision") != "remove")
             passed, detail = bad == 0, f"{bad} unsupported"
+        elif kind == "claims_checked":
+            # `check` is the claim checker's result (`tasks/checking.py`). A missing one counts as not checked.
+            bad = sum(1 for c in (claims or []) if c.get("status") == "supported" and c.get("decision") is None
+                      and (c.get("check") or {}).get("result") != "supported")
+            passed, detail = bad == 0, f"{bad} to fix, remove or keep with a reason"
         else:  # an unknown kind in a stored snapshot fails closed
             passed, detail = False, "unknown rule"
         out.append({"kind": kind, "severity": r.get("severity", "block"), "message": r.get("message", ""), "passed": passed, "detail": detail})

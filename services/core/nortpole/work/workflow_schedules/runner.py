@@ -42,7 +42,7 @@ TICK_LIMIT = 20
 RunTrigger = Literal["timer", "manual", "chat", "retry", "source"]
 INTERRUPTED_AFTER = datetime.timedelta(minutes=30)
 CHAT_QUEUE_TIMEOUT = datetime.timedelta(hours=1)
-ACCEPTED = {TaskState.PLAN_ACCEPTED.value, TaskState.RUNNING.value, TaskState.DRAFT_READY.value, TaskState.RUN_FAILED.value, TaskState.APPROVED.value}
+ACCEPTED = {TaskState.PLAN_ACCEPTED.value, TaskState.RUNNING.value, TaskState.REWORKING.value, TaskState.DRAFT_READY.value, TaskState.RUN_FAILED.value, TaskState.APPROVED.value}
 NOT_ACCEPTED = {TaskState.PLAN_REVIEW.value, TaskState.CANCELLED.value, TaskState.DRAFT.value, TaskState.SUPERSEDED.value}
 PAUSE_TEXT = {
     "unaccepted": "Its last 3 plans were not accepted. Resume it when it is useful again.",

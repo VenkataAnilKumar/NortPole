@@ -55,7 +55,8 @@ def owner():  # type: ignore[no-untyped-def]
 
 
 @pytest.fixture(autouse=True)
-def _stubs():  # type: ignore[no-untyped-def]
+def _stubs(monkeypatch):  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("NORTPOLE_CLAIM_CHECK", "off")  # checks have their own tests: test_claim_checks.py
     with patch.object(api, "_withheld_count", return_value=0), patch.object(execution, "gather_evidence", return_value=EV), \
          patch.object(execution, "filter_relevant", side_effect=lambda *a: a[-1]), \
          patch.object(execution, "draft_answer", return_value=DRAFT) as draft:

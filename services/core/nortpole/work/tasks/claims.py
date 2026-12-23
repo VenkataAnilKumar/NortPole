@@ -102,8 +102,8 @@ def open_unsupported(claims: list[dict[str, Any]] | None) -> int:
     return sum(1 for c in (claims or []) if c["status"] == "unsupported" and c.get("decision") is None)
 
 
-def _labelled(text: str) -> str:
-    label = " _(unsupported)_"
+def _labelled(text: str, label: str) -> str:
+    label = f" _({label})_"
     if text.startswith("|") and text.endswith("|") and len(text) > 1:
         return f"{text[:-1].rstrip()}{label} |"  # inside the last cell, or a table would drop it
     return text + label
@@ -123,18 +123,24 @@ def visible_text(claims: list[dict[str, Any]] | None, label_unsupported: bool = 
         held = None
         t = c["text"]
         if label_unsupported and c["status"] == "unsupported":
-            t = _labelled(t)
+            t = _labelled(t, "unsupported")
+        elif label_unsupported and c.get("decision") == KEEP:
+            t = _labelled(t, f"kept by the reviewer: {c.get('reason')}")
         out += sep + t
     return out.strip()
 
 
 def carry_decisions(new: list[dict[str, Any]], old: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
-    """Keep the owner's decision only for unsupported sentences whose text is
-    unchanged; any new or edited sentence needs a fresh decision."""
+    """Keep the owner's decision only for sentences whose text is unchanged; any new
+    or edited sentence needs a fresh decision."""
     decided = {c["text"]: c.get("decision") for c in (old or []) if c["status"] == "unsupported" and c.get("decision")}
     for c in new:
         if c["status"] == "unsupported" and c["text"] in decided:
             c["decision"] = decided[c["text"]]
+    kept = {c["text"]: c["reason"] for c in (old or []) if c["status"] == "supported" and c.get("decision") == KEEP}
+    for c in new:
+        if c["status"] == "supported" and c["text"] in kept:
+            c["decision"], c["reason"] = KEEP, kept[c["text"]]
     return new
 
 

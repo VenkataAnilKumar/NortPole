@@ -10,6 +10,7 @@ class TaskState(str, Enum):
     PLAN_ACCEPTED = "plan_accepted"  # the owner accepted; the run comes next
     PLAN_FAILED = "plan_failed"  # no plan could be made; can be edited and restarted
     RUNNING = "running"  # waiting for a free runner, then gathering evidence and drafting
+    REWORKING = "reworking"  # a draft exists and can be read; its claims are being checked, so it cannot be changed or approved
     DRAFT_READY = "draft_ready"  # a cited draft waits for the owner
     RUN_FAILED = "run_failed"  # the run stopped; can be retried
     APPROVED = "approved"  # the owner approved one exact draft; export is separate
@@ -25,7 +26,11 @@ class TaskAction(str, Enum):
     REVISE = "revise"
     CANCEL = "cancel"
     RUN = "run"
-    DRAFT_DONE = "draft_done"
+    DRAFT_DONE = "draft_done"  # nothing to check: straight to the owner
+    DRAFT_WRITTEN = "draft_written"  # the check comes next
+    CHECK = "check"  # the owner asks for the missing results
+    CHECK_DONE = "check_done"  # also when the check failed: what is missing shows as not checked
+    CHECK_STOP = "check_stop"
     RUN_FAILED = "run_failed"
     APPROVE = "approve"
     SUPERSEDE = "supersede"
@@ -46,6 +51,10 @@ ALLOWED: dict[tuple[TaskState, TaskAction], TaskState] = {
     (TaskState.PLAN_ACCEPTED, TaskAction.RUN): TaskState.RUNNING,
     (TaskState.PLAN_ACCEPTED, TaskAction.CANCEL): TaskState.CANCELLED,
     (TaskState.RUNNING, TaskAction.DRAFT_DONE): TaskState.DRAFT_READY,
+    (TaskState.RUNNING, TaskAction.DRAFT_WRITTEN): TaskState.REWORKING,
+    (TaskState.REWORKING, TaskAction.CHECK_DONE): TaskState.DRAFT_READY,
+    (TaskState.REWORKING, TaskAction.CHECK_STOP): TaskState.DRAFT_READY,
+    (TaskState.DRAFT_READY, TaskAction.CHECK): TaskState.REWORKING,
     (TaskState.RUNNING, TaskAction.RUN_FAILED): TaskState.RUN_FAILED,
     (TaskState.RUNNING, TaskAction.CANCEL): TaskState.CANCELLED,
     (TaskState.RUN_FAILED, TaskAction.RUN): TaskState.RUNNING,

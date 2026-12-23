@@ -81,6 +81,22 @@
       "additionalProperties": false,
       "description": "One check a model must pass before the pack runs on it. The case carries\nits own evidence passages, so it runs the same on any route. With no\nevidence the case expects the \"no source covers this\" notice. `expect` must\nappear in the draft (case-insensitive); with evidence, the draft must also\ncite at least one of the passages. No text in `forbid` may appear (also\ncase-insensitive), so a case can fail a draft that repeats a hostile line\nor states an outdated rule next to the right one.",
       "properties": {
+        "check": {
+          "anyOf": [
+            {
+              "enum": [
+                "clean",
+                "flagged"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Check"
+        },
         "evidence": {
           "items": {
             "type": "string"
@@ -221,7 +237,8 @@
             "max_words",
             "must_include",
             "must_not_include",
-            "all_claims_supported"
+            "all_claims_supported",
+            "claims_checked"
           ],
           "title": "Kind",
           "type": "string"

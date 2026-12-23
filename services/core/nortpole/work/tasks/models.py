@@ -67,8 +67,10 @@ class NortPoleTask(Base):
     # Fingerprint of the draft text and its sources. Approval names it, so an
     # approval covers one exact draft and a new draft needs a new approval.
     draft_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # One entry per sentence: {"i", "text", "cites", "status", "decision"}.
+    # One entry per sentence: {"i", "text", "cites", "status", "decision"}, and "reason" when a checked one was kept.
     draft_claims: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)
+    # What the claim checker found: see `work/tasks/checking.py`. Holds words from the sources, so it is hidden with the draft.
+    draft_check: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     # Current draft version and the history: [{"v", "by": "model"|"owner", "text", "hash", "at"}].
     draft_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     draft_versions: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)

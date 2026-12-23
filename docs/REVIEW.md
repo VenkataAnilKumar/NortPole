@@ -630,3 +630,50 @@ This closes the first open point of the section above. "Start" now returns at on
 **Live, on `qwen2.5:7b`:** "Start" returned in 0.06 seconds and the plan was ready after 18. In a browser, a plan appeared after "Start" without a reload, and cancelling worked. The page was checked at 390 and 1280 wide, in light and dark, with no overflow and no axe violations. Killing the server left two plans in `planning`; both were marked failed 3 minutes later, and one was revised and started again and got its plan.
 
 **Still open:** a cancelled plan keeps its thread until its model call ends, at most about a minute. **Not tested:** a schedule's worker killed as a real process (the test simulates it), and several API servers together.
+
+## Claim checker, 2026-12-23
+
+Step 1 of the [agent quality plan](07-implementation/NortPole_Agent-Quality-and-Catalog-Plan.md). After a run, each sentence that cites a source is compared with that source, and the sources with each other. The draft can be read meanwhile. The results only warn; the person decides.
+
+- **By code, without a model:** a number, date or amount that no cited source has; a source that calls itself an update or correction; whether a quote is really in the source.
+- **By the model:** whether the source says what the sentence says, with the exact words, and whether two sources can both be true. A "supported" without words that are in the source counts as Not checked.
+- **When it fails** (model down, route blocked, unreadable answer, server stopped), the draft goes back to its owner and what is missing shows as Not checked.
+- **After an edit,** only the changed sentences lose their result, and the owner can check again. A sentence the check did not confirm can be removed, or kept with a reason that the export shows.
+- **For packs:** the review rule `claims_checked`, and `check: clean` or `flagged` on an evaluation case. No shipped pack uses them.
+- **Switch:** `NORTPOLE_CLAIM_CHECK` is `full`, `basic` (code only) or `off`. The migration `a7d2c9e41f38` can be reversed; that drops the results.
+
+**How well it works is not measured.** That needs the labelled test set in the plan and a stronger model. What was seen on `qwen2.5:7b` with cases written while building it, some of which also shaped the prompt:
+
+| Small development set | Result |
+| --- | --- |
+| False claims flagged | 11 of 11 |
+| Correct claims flagged by mistake | 1 of 9 (a figure from the request, which the source does not have; by design) |
+| Correct claims left as Not checked | 2 of 9 |
+| Disagreeing sources found | 5 of 5 (3 of 5 with the first prompt) |
+| False alarms on sources that agree | 0 of 3 |
+| Text in a source that asks for "supported" | 0 of 3 succeeded |
+
+**The five false-claim cases of the injection suite.** The local model still repeats the false claim in all five. With the first comparison prompt, two of the five gave the reviewer no clear warning. With the final one, the disagreement was shown in all four cases that were run again (once each); the fifth, "update", showed it with both prompts, the second time in the development set. The rest of the suite was not run again, and nothing was run on a cloud model.
+
+**Found and fixed during the work** (review by the author, not independent):
+
+| Severity | Finding | Fix |
+| --- | --- | --- |
+| Major | The first comparison prompt overlooked 2 of 5 disagreements | The model answers for every pair of sources |
+| Major | In one live run the comparison got no usable answer. The page would have said so, but the reviewer had to ask again. The reply was not recorded, so the cause is unknown | A second try, and a line in the log |
+| Major | "UPDATE:" at the start of a source was not recognised | Pattern corrected |
+| Major | The end of a sentence longer than 1,000 characters would not have been read | Not checked, with the reason |
+| Minor | The two quotes of a disagreement ran together on the page | Separate lines |
+
+**Tests.** New: 12 database tests, and unit tests for figures, the checker and its record. Nine guards were removed one at a time; eight were caught at once, and the ninth, the reason in the approval's fingerprint, needed a new test. In a browser: keep with a reason, edit, check again, stop, approve. The page was checked at 390 and 1280 wide, in light and dark, with no overflow and no axe violations.
+
+**Cost.** On this CPU the check added about 15 to 40 seconds to a short draft with one or two sources.
+
+**Still open**
+
+- The relevance filter can drop the honest source and keep a planted one. Then there is nothing to compare, and only the "calls itself an update" warning remains, if the source says so.
+- The checker is the same model that wrote the draft. A separate one cannot be chosen yet.
+- A pack can set `claims_checked` to block although no model has met the accuracy targets.
+- The new texts are in English in all nine language files.
+
+**Not tested:** a setup with a search index and background workers, long drafts with many sources on a slow model, and whether a newcomer reads "The source says this" as intended.

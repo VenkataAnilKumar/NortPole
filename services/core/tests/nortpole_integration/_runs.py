@@ -1,9 +1,12 @@
 """Start a plan, a run or an evaluation and carry it out here, as the background runner would."""
 
+import os
+from unittest.mock import patch
+
 from nortpole.db.enums import Permission
 from nortpole.work.run_queue import Job
 from nortpole.work.tasks import api
-from nortpole.work.tasks.execution import PLAN_RUNS, TASK_RUNS
+from nortpole.work.tasks.execution import CHECK_RUNS, PLAN_RUNS, TASK_RUNS
 from nortpole.work.tasks.states import TaskState
 
 
@@ -40,9 +43,16 @@ def start_run(s, user, task):  # type: ignore[no-untyped-def]
 
 
 def run_to_end(s, user, task):  # type: ignore[no-untyped-def]
+    """The run and the check of its claims, without the checker's model."""
     t = start_run(s, user, task)
-    TASK_RUNS.execute(Job(t.id, t.version), lambda: False)
-    s.expire_all()
+    with patch.dict(os.environ, {"NORTPOLE_CLAIM_CHECK": "basic"}):
+        TASK_RUNS.execute(Job(t.id, t.version), lambda: False)
+        s.expire_all()
+        t = api.get_task(t.id, user=user, db_session=s)
+        if t.state is TaskState.REWORKING:
+            s.commit()
+            CHECK_RUNS.execute(Job(t.id, t.version), lambda: False)
+            s.expire_all()
     return api.get_task(t.id, user=user, db_session=s)
 
 
