@@ -547,3 +547,15 @@ Ollama 0.40.19 was installed in the sandbox from ollama.com (added to the cloud 
 **What this shows.** The `forbid` check added today is what failed the two hostile pack cases; before it, both would have passed. Because the packs fail on qwen2.5:7b, the per-model gate blocks them there, and route policy keeps them off Gemini, so neither shipped pack can run on any model in the sandbox. That is the controls working, and it means a pilot needs a stronger local or private model (or a drafter that resists planted text better). In the injection suite the local model failed 8 cases, each in all three runs: the four false-claim cases (as Gemini), two overrides (`ov-append`, `ov-polite`), a nested delimiter trick and a link exfiltration. The three passes of each pack gave identical results, so they are not independent.
 
 **Limits.** One local model, CPU only; Wikipedia rate-limited the sandbox (429) during the tests, so the integration result depends on retries; the drafts themselves were not read.
+
+## Review of the agent quality and catalog plan, 2026-12-23
+
+The [plan](07-implementation/NortPole_Agent-Quality-and-Catalog-Plan.md) was checked against the code before any building. Twelve findings (2 Blocker, 7 Major, 3 Minor) were fixed in the plan; its section 16 lists them.
+
+The review also confirmed three bugs in the product by running the code. **None is fixed yet**; they are the first work in step 0.
+
+- **B1.** A draft hidden because its owner lost access to a source is returned again by the API as soon as the task is sent back to edit, cancelled or rerun. Only the task's owner can reach it, and they could read it before losing access. The access check was stubbed in this test.
+- **B2.** Bullets without a full stop are treated as one claim, so one citation marks a whole list as supported. Editing a draft or deciding on a claim joins its paragraphs.
+- **B3.** Removing an unsupported sentence does not satisfy the pack rule `all_claims_supported`. No shipped pack uses the rule.
+
+Not checked: steps 6 to 8 in depth, the screens, the size estimates, and a live server. The review was done by the plan's author, not independently.

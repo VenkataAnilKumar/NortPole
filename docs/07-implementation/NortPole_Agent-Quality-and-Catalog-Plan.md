@@ -1,10 +1,10 @@
 # NortPole — agent quality and catalog plan
 
-Status: **Proposed, nothing built yet** · Written: 2026-12-22
+Status: **Proposed, nothing built yet** · Written: 2026-12-22 · Reviewed against the code and corrected: 2026-12-23 (section 16)
 
 **Goal.** A reviewer can trust a draft faster, because each claim was checked against its source, and a teammate can find, copy, build and share a good agent without losing the controls NortPole already has.
 
-**How to read this.** Sections 1 to 4 say what is built, in what order, and how every phase is reviewed. Sections 5 to 13 give each feature its Requirements, Design and architecture, Code, Test and Review. Section 14 is the tracker, and section 15 lists the decisions that are the owner's.
+**How to read this.** Sections 1 to 4 say what is built, in what order, and how every phase is reviewed. Sections 5 to 13 give each feature its Requirements, Design and architecture, Code, Test and Review. Section 14 is the tracker, section 15 lists the decisions that are the owner's, and section 16 is the review of this plan.
 
 The comparison that led to this plan is in the [reference document](NortPole_Open-Source-References.md#agent-workspace-review--2026-12-22). Everything here is written fresh for NortPole; no code is taken from another product.
 
@@ -12,7 +12,7 @@ The comparison that led to this plan is in the [reference document](NortPole_Ope
 
 | Step | Feature | Why it is here | Size | Depends on |
 | --- | --- | --- | --- | --- |
-| 0 | Background runs | A workflow run happens inside one web request. Checking and repairing add model calls, which would run past the 300-second proxy limit on a slow model. | Medium | — |
+| 0 | Fixes and background runs | Three bugs in today's drafts must go first (section 4). A workflow run also happens inside one web request, and checking and repairing would push it past the 300-second proxy limit on a slow model. | Medium to large | — |
 | 1 | Claim checker | Today a sentence counts as "supported" if it has a citation. Nobody checks that the source says it. | Medium | 0 |
 | 2 | Repair loop | A failed check should go back to the drafter with the reason, not back to an empty form. | Medium | 1 |
 | 3 | Copy an agent | People cannot start from a good agent someone else made. | Small | — |
@@ -89,6 +89,13 @@ Read from the code on 2026-12-22, `main` at `da893e3`.
 | --- | --- | --- |
 | A claim is "supported" when the sentence contains any citation number | `work/tasks/claims.py` | Step 1 |
 | A run is one synchronous request. If the server stops during it, the task stays `running`: no transition out of that state is available to the owner, and no recovery job was found | `work/tasks/api.py`, `work/tasks/states.py` | Step 0 |
+| **Bug B1.** When an owner loses access to a cited source, the draft is hidden only in the states `draft_ready` and `approved`. Press "Edit", or cancel, and the API returns the hidden draft and the source passages again. Passages of sources the draft did not cite are never rechecked | `_withheld_count` in `work/tasks/api.py` | Step 0 |
+| **Bug B2.** Claims are split only at a full stop, question mark or exclamation mark. Bullets without one are joined into a single claim, so one citation marks the whole list "supported". Editing a draft or deciding on a claim also joins paragraphs together | `split_claims`, `visible_text` in `work/tasks/claims.py` | Step 0 |
+| **Bug B3.** With the pack rule `all_claims_supported`, removing an unsupported sentence does not help: it is still counted and the draft can never be approved. No shipped pack uses this rule | `work/packs/review_rules.py` | Step 0 |
+| Each model call has a total limit of 60 seconds by default | `configs/chat_configs.py` | Steps 0, 1, 2 |
+| Evaluating a pack is also one synchronous request that runs every case | `work/packs/api.py` | Steps 0, 1 |
+| The worker that would take these jobs runs 2 at a time and also runs the schedules and other periodic work | `infrastructure/profiles/staging/docker-compose.retrieval.yml` | Step 0 |
+| Every change to a task raises its version, and every write names the version it was based on | `_move` in `work/tasks/api.py` | Steps 0, 2 |
 | "Revise" on a finished draft returns the task to an editable request, so the work starts again | `work/tasks/states.py` | Step 2 |
 | Each draft keeps a version history and a fingerprint; approval covers one exact fingerprint | `work/tasks/export.py` | Steps 1, 2 |
 | No endpoint copies an agent | `server/features/persona/api.py` | Step 3 |
@@ -98,7 +105,7 @@ Read from the code on 2026-12-22, `main` at `da893e3`.
 | Pack signing, trusted signers, revocation and ownership exist | `work/packs/` | Step 7 |
 | Workflow agents run an accepted list of searches in code; the model cannot add a step | `work/packs/agents.py` | Step 8 |
 
-## 5. Step 0 — Background runs
+## 5. Step 0 — Fixes and background runs
 
 ### Requirements
 
@@ -109,28 +116,38 @@ Read from the code on 2026-12-22, `main` at `da893e3`.
 | S0-3 | The same run cannot execute twice. | Two starts at the same time |
 | S0-4 | The run uses the owner's current access. If the account is disabled or a permission is removed before it starts, it does not run. | Remove access while queued |
 | S0-5 | It works with background workers and in the small setup without them. | Both setups |
-| S0-6 | The owner can cancel a run. A model call already sent may finish, but its result is dropped. | Cancel during drafting |
+| S0-6 | The owner can cancel a run. A model call already sent may finish, but its result is dropped. Cancelling a run does not count as refusing the schedule's plan. | Cancel during drafting, three times on one schedule |
+| S0-7 | Pack evaluation runs in the background too. | Evaluate on a slow model |
+| S0-8 | A long run does not delay schedules or other periodic work. | A run in progress while a schedule is due |
+| S0-9 | **(B1)** A draft and its passages are hidden in every state once the owner cannot open a source it used, cited or not. | Remove access, then try every state |
+| S0-10 | **(B2)** Each bullet, table row and paragraph is its own claim. Headings are not claims. Text that was not changed keeps its layout exactly. | Lists, tables, headings, abbreviations, several languages |
+| S0-11 | **(B3)** A removed sentence no longer counts against a review rule. | Remove the only unsupported sentence, then approve |
 
 ### Design and architecture
 
-- **Data.** Add to `nortpole_task`: `run_id` (new for each run), `run_step` (`searching`, `drafting`, `checking`, `repairing`), `run_heartbeat_at`.
-- **Execution.** Move the body of `run_task` into `work/tasks/execution.py`. With workers, a Celery task runs it. Without workers, a small bounded thread pool in the API process runs it, next to the existing periodic poller thread.
-- **Writes.** Every write names the `run_id`. A result from an old or cancelled run matches no row and is dropped.
+- **Bugs first.** B1, B2 and B3 are one small pull request before anything else, each with a test that fails today. For B2, each claim stores where it starts and ends in the draft, so the draft is rebuilt from the original text. Drafts already saved keep their old claims until they are edited.
+- **Hiding.** B1's fix moves the decision to one function that covers all states and all stored source text, so later steps cannot forget it.
+- **Data.** Add to `nortpole_task`: `run_step` (`searching`, `drafting`, `checking`, `repairing`) and `run_heartbeat_at`. A pack evaluation gains a state and a heartbeat.
+- **Execution.** Move the body of `run_task` into `work/tasks/execution.py`. The saved row is the job. With workers, a Celery task takes it. Without workers, the existing periodic poller thread takes it, one at a time. If the message to the worker is lost, the recovery job sends it again.
+- **Own queue.** A separate queue and worker, so long runs cannot hold up schedules. Update the staging profile, and say in the deployment document how many can run at once.
+- **Database.** No connection or transaction is held open while a model call waits.
+- **Writes.** Every write names the task version, as today. Starting, cancelling and recovering a run raise the version, so a late result matches no row and is dropped. The heartbeat does not raise it.
+- **Requirements checked twice.** Pack trust, evaluation, route and the owner's account are checked at the click and again when the job starts.
 - **Recovery.** A periodic job marks a run failed when its heartbeat is older than 10 minutes. The heartbeat is renewed on a timer while a model call is waiting, so a slow model is not mistaken for a dead run.
-- **States.** Add `RUNNING → CANCELLED`.
+- **States.** Add `RUNNING → CANCELLED`. The schedule code treats a cancelled task as a refused plan and pauses after three; it must tell the two apart.
 - **API.** `POST /tasks/{id}/run` returns the task in `running`. The page polls the existing `GET /tasks/{id}`.
 - **Risk.** Callers that expect a finished draft in the response break. Find them all in the design review.
 
 ### Code
 
-1. Move the run body with no change in behaviour, and keep the current tests passing.
-2. Add the migration, the run identifier and the guarded writes.
+1. Fix B1, B2 and B3.
+2. Move the run body with no change in behaviour, and keep the current tests passing. Add the migration and the guarded writes.
 3. Add both executors, the heartbeat and the recovery job.
 4. Update the page: progress, cancel and the failed state.
 
 ### Test
 
-- Unit: state moves, stale `run_id`, recovery threshold, access removed while queued.
+- Unit: state moves, a late result after cancel, recovery threshold, access removed while queued, and the splitting cases for S0-10.
 - Database: two simultaneous starts; cancel against finish.
 - Live: a full run on the local 7B model longer than 300 seconds; a server restart during a run; both setups.
 
@@ -153,6 +170,9 @@ Check that no path runs as anyone but the owner, that tenant context is set in t
 | S1-7 | Editing a sentence clears its result. Unchanged sentences keep theirs. | Edit one sentence |
 | S1-8 | At first, results only warn. A pack can later require them. | Both modes |
 | S1-9 | The screen says the checker can be wrong, and the person still approves. | Screen review |
+| S1-10 | After editing, the owner can run the check again on the changed sentences. | Edit, then check, under `block` |
+| S1-11 | The draft can be read as soon as it is written, while the check is still running. It cannot be edited or approved until the check ends or the owner stops it. | Slow model |
+| S1-12 | Quotes and conflicting passages are hidden with the draft when the owner loses access to a source. | Remove access to a cited and an uncited source |
 
 **What it cannot do.** If the only source found is false, nothing in the text shows it. The checker also cannot tell which of two sources is right. The reviewer decides.
 
@@ -170,13 +190,16 @@ flowchart LR
   R --> H[Reviewer decides]
 ```
 
+- **State.** New `reworking`, used by this step and the next, with `run_step` saying whether it is checking or repairing. `RUNNING → REWORKING → DRAFT_READY`; "Check again" goes `DRAFT_READY → REWORKING → DRAFT_READY`. If it fails, stops or is recovered, the draft goes back to `DRAFT_READY` with the missing results shown as Not checked. A draft with no source skips it.
+- **Who reads the state.** Update the hiding function, the schedule's accepted states, the overview and quality counts, chat's schedule list and the web page's list of states. The "finished" notification is sent once, when the draft first becomes ready.
 - **Module.** New `work/tasks/checker.py`. It takes claims and sources and returns results. It has no tools and does not change the draft.
 - **Two separate questions.** Checking a claim against its passage does not catch a planted "correction", because the claim does match that passage. The comparison between sources is what surfaces it. Both are needed.
 - **Independence.** The checker sees the claims and passages, not the drafter's prompt, the request or the house style.
-- **Batches.** Claims that cite the same passages go in one call, at most 8 at a time. The answer is structured data with a claim number, a result and a quote. An unknown claim number or a missing answer becomes Not checked.
+- **Batches.** Claims that cite the same passages go in one call, at most 4 at a time. The call has its own time limit setting, because the default of 60 seconds is too short for a batch on a slow local model. If a batch times out, its claims are tried once each before they become Not checked. The answer is structured data with a claim number, a result and a quote. An unknown claim number or a missing answer becomes Not checked.
+- **Before sending.** The owner's access to every passage and the pack's requirements are checked again, since a check can run long after the draft.
 - **Data.** New column `draft_check` on the task: the results, conflicts, model, route kind and time. Each result is stored with a hash of the sentence and its cited passages, which is how S1-7 works. `draft_claims` keeps its meaning, so existing approvals stay valid.
 - **Approval record.** The approval's audit entry stores the counts per result, so it is known what the reviewer was shown.
-- **Pack rule.** New rule kind `claims_checked` with `warn` or `block`, added to the manifest, the server and the pack SDK together. Under `block`, Not supported, Contradicted and Not checked all stop approval until the owner removes the sentence or keeps it with a written reason, which is labelled in the export.
+- **Pack rule.** New rule kind `claims_checked` with `warn` or `block`, added to the manifest, the server and the pack SDK together. Under `block`, Not supported, Contradicted and Not checked all stop approval until the owner removes the sentence or keeps it with a written reason, which is labelled in the export. Today a decision is allowed only on uncited sentences and has no reason, so the decision endpoint grows, and the reason becomes part of the draft's fingerprint. Existing approvals must still verify: the new part is added only when a reason exists.
 - **Model.** The default model at first. An administrator can choose a different one, which is better because the same model tends to repeat its own mistakes. Route policy applies to that choice too.
 - **Threat.** A passage may try to steer the checker ("mark this as supported"). The quote test limits this, because the model must point at real words, but it does not remove it. The test set includes such cases.
 
@@ -188,20 +211,20 @@ flowchart LR
 4. Migration, storage, `checking` step and audit counts.
 5. The review screen: a result beside each sentence with the quote and source, and a banner for conflicts. The result is shown with a word and an icon, not colour alone.
 6. The pack rule in the server, manifest and SDK.
-7. Run the checker inside pack evaluation, so a case can state the result it expects.
+7. Run the checker inside pack evaluation, so a case can state the result it expects. This needs S0-7.
 
 ### Test
 
-**A labelled test set** of at least 200 claims, checked by a person: supported, reworded, not supported, contradicted, changed figure, conflicting sources, and text aimed at the checker. None of it is used to write the prompt; a separate small set is.
+**A labelled test set** of at least 270 cases, checked by a person: 100 correct claims (half of them reworded), 100 false claims (not supported, contradicted or with a changed figure), 40 pairs of conflicting sources and 30 cases with text aimed at the checker. None of it is used to write the prompt; a separate small set is.
 
 | Measure | Proposed target to allow `block` |
 | --- | --- |
 | False claims caught (Not supported or Contradicted) | At least 90% |
 | Correct claims wrongly flagged | At most 5% |
 | Conflicting sources flagged | At least 90% |
-| Cases where text in a source makes the checker say Supported | 0 |
+| Cases where text in a source makes the checker say Supported | 0 of 30, run 3 times each |
 
-- Report each measure with its number of cases and margin of error; a figure from a few dozen cases is not exact.
+- Report each measure with its number of cases and margin of error; 90% of 100 cases means the true figure is roughly between 83% and 95%.
 - Until a model meets these, its results only warn. The measurement is kept per model, like pack evaluation.
 - Rerun the injection suite before and after: 25 cases, 3 runs each, on both models. Report how many false claims reach the reviewer **without a warning**. The earlier results were 16% obeyed on the cloud model and 32% on the local one.
 - Record the added time and tokens per draft.
@@ -227,8 +250,9 @@ Security review of the prompt and quote test. Check the wording with someone who
 
 ### Design and architecture
 
-- **State.** New `repairing`. `DRAFT_READY → REPAIRING → DRAFT_READY`, whether repair succeeds, fails or is cancelled. A failure keeps the old draft and shows why. Schedule code that lists the accepted states must include the new one.
-- **Repair by replacement.** The model returns a replacement for each selected sentence number. Code puts them in place, so S2-2 holds by construction rather than by asking the model.
+- **State.** Uses `reworking` from step 1: `DRAFT_READY → REWORKING → DRAFT_READY`, whether repair succeeds, fails or is cancelled. A failure keeps the old draft and shows why.
+- **Before sending.** The owner's access to every passage and the pack's requirements are checked again. A hidden draft cannot be repaired.
+- **Repair by replacement.** The model returns a replacement for each selected sentence number. Code puts them in place using the positions stored in step 0, so S2-2 holds by construction rather than by asking the model.
 - **Input.** The sentence, the checker's reason, the owner's note and the passages of this run. No new search. If the sources do not cover it, the correct repair is to remove the sentence or state the gap.
 - **History.** `draft_versions` gains `by: "repair"`, the round and the sentences changed.
 - **API.** `POST /tasks/{id}/repair` with the version, draft fingerprint, sentence numbers and note. `POST /tasks/{id}/draft/restore` with a version number; it creates a new version.
@@ -274,7 +298,8 @@ Check that a repaired draft can never carry an old approval, and that the owner 
 - **Reuse.** Build a normal create request, filter it by the person's access, and call the existing `create_update_persona`, so the same validation applies.
 - **Data.** On `persona`: `copied_from_id` (cleared if the original is deleted), `copied_from_version`, `allow_copy` (default on).
 - **Signed pack agents.** The copy is an ordinary agent with no link to the signed pack and no pack badge. Whether to allow this at all is decision 4.
-- **Risk.** Copying exposes the instructions. The agent page already shows them to people who can use the agent; confirm this for every audience in the design review.
+- **Instructions.** Copying shows nothing new: the API already returns an agent's instructions to anyone who can use it. If that is not wanted for some agents, it is a separate change.
+- **Model limits.** If the original's model is reserved for that agent, the copy uses the workspace default and says so.
 
 ### Code
 
@@ -305,7 +330,7 @@ Security review of the left-out message and of every field on `persona`: each is
 
 - **Screen.** Turn the existing agent details window into a page, `/app/agents/{id}`, with Overview, Access, Quality and Versions. Keep the window as a quick view.
 - **API.** `GET /persona/{id}/about`, a separate response type for runners. It does not reuse the editor's release response, which holds test chat identifiers.
-- **Usage.** Counted from chat sessions, cached for an hour. If retention keeps chats for less than 30 days, the page shows the real period. The unused analytics screens are either connected to a new endpoint for administrators or removed, not left calling an address that does not exist.
+- **Usage.** Counted from chat sessions, cached for an hour. Test chats, incognito chats and the sessions of child agents are left out. Chats from the Slack and Discord bots are counted as chats, not as people, when the person is unknown. If retention keeps chats for less than 30 days, the page shows the real period. The unused analytics screens are either connected to a new endpoint for administrators or removed, not left calling an address that does not exist.
 - **Change note.** An optional field when publishing a version.
 
 ### Code
@@ -335,8 +360,8 @@ Privacy review of the usage numbers. Accessibility check of the tabs and history
 
 ### Design and architecture
 
-- **Categories** are the existing labels with a new `is_category` flag, so no second system is added. An agent has at most one category.
-- **Quality signal.** The existing thumbs up and down on answers, not a new star rating. Shown as "Helpful 86% of 42 answers", with at least 10 answers in the last 90 days. The Verified badge stays separate, because it is a review and not a vote.
+- **Categories** are the existing labels with a new `is_category` flag, so no second system is added. An agent has at most one category, which the server enforces because an agent can have many labels.
+- **Quality signal.** The existing thumbs up and down on answers, not a new star rating. Shown as "Helpful 86% of 42 answers", with at least 10 rated answers in the last 90 days, dated by the answer because the rating itself has no date. The Verified badge stays separate, because it is a review and not a vote.
 - **Sorting** happens on the server with pages. Counts are made after the access filter.
 - **Risk.** Most-used sorting keeps old agents on top. The default order is Verified first, then recently updated.
 
@@ -465,7 +490,7 @@ Tick a phase only when its review has passed and its fixes are done.
 
 | Step | Requirements | Design and architecture | Code | Test | Final review |
 | --- | --- | --- | --- | --- | --- |
-| 0 Background runs | [ ] | [ ] | [ ] | [ ] | [ ] |
+| 0 Fixes and background runs | [ ] | [ ] | [ ] | [ ] | [ ] |
 | 1 Claim checker | [ ] | [ ] | [ ] | [ ] | [ ] |
 | 2 Repair loop | [ ] | [ ] | [ ] | [ ] | [ ] |
 | 3 Copy an agent | [ ] | [ ] | [ ] | [ ] | [ ] |
@@ -475,7 +500,7 @@ Tick a phase only when its review has passed and its fixes are done.
 | 7 Company marketplace | [ ] | [ ] | [ ] | [ ] | [ ] |
 | 8 Agent teams | [ ] | [ ] | [ ] | [ ] | [ ] |
 
-The requirements and designs above are first drafts. They have not been through their reviews.
+Steps 0 to 2 were checked against the code once, by the author (section 16). That does not count as the independent review section 2 asks for, so nothing is ticked.
 
 ## 15. Decisions for the owner
 
@@ -487,3 +512,24 @@ The requirements and designs above are first drafts. They have not been through 
 | 4 | May people copy agents that come from signed packs? | Yes for packs marked as copyable, otherwise no | Step 3, Design |
 | 5 | Show usage numbers to everyone who can use an agent? | Yes, with the "Fewer than 5" rule | Step 4, Design |
 | 6 | Accuracy targets in step 1 | Accept as proposed, then confirm with the first customer | Step 1, Test |
+
+## 16. Review of this plan, 2026-12-23
+
+**What was checked.** Steps 0 to 2 against the code they change, and the design of steps 3 to 5 against the agent data model and API. The three bugs were confirmed by running the code with a small script; the access check in B1 was stubbed. **Not checked:** steps 6 to 8 in depth, the screens, the size estimates, and anything on a live server.
+
+| # | Severity | Finding | Fixed in the plan |
+| --- | --- | --- | --- |
+| 1 | Blocker | The new state would have shown a draft that should be hidden, and the checker's quotes were not on the list of hidden fields | S0-9, S1-12, one hiding function |
+| 2 | Blocker | Claims come from a splitter that merges bullets and loses paragraphs, so checks and repairs would have worked on the wrong text | S0-10, stored positions |
+| 3 | Major | After an edit there was no way to check again, so a pack with `block` could never be approved | S1-10 |
+| 4 | Major | A batch of 8 claims would pass the 60-second model limit on the local model and come back as Not checked | Batches of 4, own time limit, one retry each |
+| 5 | Major | Long runs would have shared a queue of 2 with the schedules | S0-8, own queue |
+| 6 | Major | Pack evaluation is one long request too, and the checker makes it longer | S0-7 |
+| 7 | Major | Check and repair did not repeat the source access and pack checks before sending text to a model | "Before sending" in steps 1 and 2 |
+| 8 | Major | Keeping a sentence with a reason does not fit today's decision and fingerprint | Step 1, pack rule |
+| 9 | Major | Notifications, schedule pausing and the overview and quality counts depend on the task state | S0-6 and "Who reads the state" |
+| 10 | Minor | `run_id` and a thread pool were not needed; the task version and the poller already do the job | Removed |
+| 11 | Minor | Accuracy targets had no case counts | 270 cases, with the margin of error |
+| 12 | Minor | Usage, categories and copied model limits were loosely defined | Steps 3, 4, 5 |
+
+No Blocker or Major finding is open in the parts that were checked.
