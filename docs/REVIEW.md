@@ -552,10 +552,22 @@ Ollama 0.40.19 was installed in the sandbox from ollama.com (added to the cloud 
 
 The [plan](07-implementation/NortPole_Agent-Quality-and-Catalog-Plan.md) was checked against the code before any building. Twelve findings (2 Blocker, 7 Major, 3 Minor) were fixed in the plan; its section 16 lists them.
 
-The review also confirmed three bugs in the product by running the code. **None is fixed yet**; they are the first work in step 0.
+The review also confirmed three bugs in the product by running the code. All three are fixed; see the next section.
 
 - **B1.** A draft hidden because its owner lost access to a source is returned again by the API as soon as the task is sent back to edit, cancelled or rerun. Only the task's owner can reach it, and they could read it before losing access. The access check was stubbed in this test.
 - **B2.** Bullets without a full stop are treated as one claim, so one citation marks a whole list as supported. Editing a draft or deciding on a claim joins its paragraphs.
 - **B3.** Removing an unsupported sentence does not satisfy the pack rule `all_claims_supported`. No shipped pack uses the rule.
 
 Not checked: steps 6 to 8 in depth, the screens, the size estimates, and a live server. The review was done by the plan's author, not independently.
+
+## Fixes for the three draft bugs, 2026-12-23
+
+- **B1, hidden drafts.** A draft is now hidden in every task state, and when the owner loses access to any source it was written from, cited or not. A proposed send keeps its own copy of the draft and had the same gap; its content is now hidden too, and it cannot be proposed, approved or sent. It can still be cancelled. A second approver is still checked against the cited sources only, because they see only the final text.
+- **B2, claims.** Every bullet, table row and line is split on its own, so one citation no longer covers a list. Two more ways an uncited sentence could pass were closed: a citation placed after the full stop counted for the next sentence, and a sentence starting with a digit or a non-English capital was joined to the one before. Headings are shown without a decision unless they read as a statement. Removing a sentence or saving an edit keeps the layout.
+- **B3, pack rule.** A removed sentence no longer counts against `all_claims_supported`. A kept one still does.
+
+**Tests.** 23 of the new tests fail on the old code, and all pass now. The database tests for tasks, packs, sends, second approval and schedules pass, with a stub in place of the model; the 97 endpoint security tests pass against a running API. In a browser, a draft with a list and a table showed each line with its own status, and it disappeared when access was removed. After "Edit" (sent to the running API), the draft, sources and versions were still not returned. One schedule test, on Knowledge triggers, fails in this sandbox with and without the change.
+
+**What changes for people.** Drafts with lists will ask for more decisions than before. Each line counts alone, so a sentence broken over two lines is judged as two. Drafts saved earlier keep their old claims until they are edited, so an old list can still show as one supported claim. A draft is also hidden when its owner loses a source it found but did not cite.
+
+**Not tested:** a real model's drafts with the new splitting, and document search. Not reviewed by anyone but the author.

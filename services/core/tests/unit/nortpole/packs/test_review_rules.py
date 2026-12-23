@@ -60,3 +60,11 @@ def test_valid_rules_are_accepted_and_severity_defaults_to_block() -> None:
     assert ReviewRule(kind="all_claims_supported", message="m").value is None
     with pytest.raises(ValidationError):
         ReviewRule(kind="max_words", value=100, message="m", extra_field=1)  # type: ignore[call-arg]
+
+
+def test_a_removed_sentence_no_longer_counts_as_unsupported() -> None:
+    rules = [_r("all_claims_supported")]
+    removed = [{"status": "supported"}, {"status": "unsupported", "decision": "remove"}]
+    kept = [{"status": "supported"}, {"status": "unsupported", "decision": "keep"}]
+    assert evaluate(rules, "x", SRC, removed)[0]["passed"]
+    assert not evaluate(rules, "x", SRC, kept)[0]["passed"], "keeping an unsupported sentence does not satisfy the rule"

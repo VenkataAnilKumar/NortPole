@@ -30,7 +30,7 @@ def evaluate(rules: list[dict[str, Any]] | None, text: str | None, sources: list
         elif kind == "must_not_include":
             passed, detail = str(value).lower() not in low, f"looking for {value!r}"
         elif kind == "all_claims_supported":
-            bad = sum(1 for c in (claims or []) if c.get("status") == "unsupported")
+            bad = sum(1 for c in (claims or []) if c.get("status") == "unsupported" and c.get("decision") != "remove")
             passed, detail = bad == 0, f"{bad} unsupported"
         else:  # an unknown kind in a stored snapshot fails closed
             passed, detail = False, "unknown rule"

@@ -1,27 +1,100 @@
-"""Claims in a draft: one per sentence, supported when it cites a source the
-run had, unsupported otherwise. The owner must keep or remove every
-unsupported claim before the draft can be approved; a kept one is labelled
-unsupported in the export."""
+"""Claims in a draft: one per sentence, bullet or table row, supported when it
+cites a source the run had, unsupported otherwise. The owner must keep or remove
+every unsupported claim before the draft can be approved; a kept one is labelled
+unsupported in the export.
+
+Every line is split on its own, so one citation never covers a whole list. When
+in doubt the split is made: an extra decision for the owner is safer than an
+uncited statement hidden behind a neighbour's citation. Headings and layout
+(rules, table separators) are kept as items without a decision.
+
+Each item stores `sep`, the exact text before it (line breaks, indentation, the
+bullet or number), so the draft can be put back together without changing it."""
 
 from __future__ import annotations
 
 import re
 from typing import Any
 
-_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z(\[\"'])")
 _CITE = re.compile(r"\[(\d{1,2})\]")
+# What may stand before the first sentence of a line: indentation, quote marks, a bullet or a number, a checkbox.
+_MARKER = re.compile(r"\s*(?:>\s*)*(?:(?:[-*+•–]|\d{1,3}[.)])\s+)?(?:\[[ xX]\]\s+)?")
+# A sentence end, with closing quotes or emphasis and any citations that follow it.
+_END = re.compile(r"(?:[.!?…]+[\"'”’»)*_]*(?:\s*\[\d{1,2}\])*(?=\s)|[。！？]+[”’」』）]*(?:\s*\[\d{1,2}\])*)")
+_ABBREVIATION = re.compile(r"(?:^|[\s(\"'])(?:e\.g|i\.e|cf|vs|approx|dr|mr|mrs|ms|prof|z\.\s?b|d\.\s?h|bzw|ca)\.$", re.IGNORECASE)
+_NUMBERED = re.compile(r"(?:^|[\s(\"'])(?:no|nr|art|sec|fig|para|pp?)\.$", re.IGNORECASE)
+_HASH_HEADING = re.compile(r"#{1,6}\s+\S")
+_BOLD_HEADING = re.compile(r"\*\*[^*\d]+\*\*:?")
+_TABLE_RULE = re.compile(r"\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*")
+_MAX_BOLD_HEADING_WORDS = 6
 
 KEEP = "keep"
 REMOVE = "remove"
 
 
+def _sentences(line: str) -> list[tuple[int, int]]:
+    """Start and end of each sentence in one line, without the space between them."""
+    spans: list[tuple[int, int]] = []
+    start = 0
+    for m in _END.finditer(line):
+        rest = line[m.end():].lstrip()
+        if not rest or rest[0].islower():
+            continue
+        before = line[max(start, m.end() - 12):m.end()]  # longer than any abbreviation
+        if _ABBREVIATION.search(before) or (rest[0].isdigit() and _NUMBERED.search(before)):
+            continue
+        spans.append((start, m.end()))
+        start = len(line) - len(rest)
+    if line[start:].strip():
+        spans.append((start, start + len(line[start:].rstrip())))
+    return spans
+
+
+def _is_heading(text: str, next_line: str) -> bool:
+    if _CITE.search(text):
+        return False
+    if text.startswith("|"):
+        return "-" in next_line and _TABLE_RULE.fullmatch(next_line) is not None
+    if text.rstrip("*_ ").endswith((".", "!", "?", "。", "！", "？")):
+        return False  # a statement, whatever it is dressed as
+    if _HASH_HEADING.match(text):
+        return True
+    return _BOLD_HEADING.fullmatch(text) is not None and len(text.split()) <= _MAX_BOLD_HEADING_WORDS
+
+
 def split_claims(text: str) -> list[dict[str, Any]]:
-    parts = [p.strip() for p in _SENTENCE.split(text.strip()) if p.strip()]
+    text = text.strip()
     out: list[dict[str, Any]] = []
-    for i, p in enumerate(parts):
-        cites = sorted({int(n) for n in _CITE.findall(p)})
-        out.append({"i": i, "text": p, "cites": cites,
-                    "status": "supported" if cites else "unsupported", "decision": None})
+    done = 0  # everything before this position is already in an item
+
+    def add(start: int, end: int, status: str | None = None) -> None:
+        nonlocal done
+        part = text[start:end]
+        cites = sorted({int(n) for n in _CITE.findall(part)}) if status is None else []
+        out.append({"i": len(out), "text": part, "sep": text[done:start], "cites": cites,
+                    "status": status or ("supported" if cites else "unsupported"), "decision": None})
+        done = end
+
+    lines = list(re.finditer(r"[^\n]+", text))
+    for k, m in enumerate(lines):
+        line = m.group().rstrip()
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip())
+        following = lines[k + 1].group() if k + 1 < len(lines) else ""
+        if not any(ch.isalnum() for ch in line):
+            add(m.start() + indent, m.start() + len(line), "layout")
+        elif _is_heading(line[indent:], following):
+            add(m.start() + indent, m.start() + len(line), "heading")
+        elif line[indent] == "|":
+            add(m.start() + indent, m.start() + len(line))
+        else:
+            marker = _MARKER.match(line)
+            offset = marker.end() if marker else 0
+            if not line[offset:].strip():
+                offset = indent
+            for start, end in _sentences(line[offset:]):
+                add(m.start() + offset + start, m.start() + offset + end)
     return out
 
 
@@ -29,16 +102,30 @@ def open_unsupported(claims: list[dict[str, Any]] | None) -> int:
     return sum(1 for c in (claims or []) if c["status"] == "unsupported" and c.get("decision") is None)
 
 
+def _labelled(text: str) -> str:
+    label = " _(unsupported)_"
+    if text.startswith("|") and text.endswith("|") and len(text) > 1:
+        return f"{text[:-1].rstrip()}{label} |"  # inside the last cell, or a table would drop it
+    return text + label
+
+
 def visible_text(claims: list[dict[str, Any]] | None, label_unsupported: bool = False) -> str:
-    kept = []
+    """The draft without removed claims. Everything else keeps its layout."""
+    out = ""
+    held: str | None = None  # what stood before a removed claim, for a sentence left on the same line
     for c in claims or []:
+        sep = c.get("sep", " ")  # drafts saved before `sep` existed were one line
+        if held is not None and "\n" not in sep:
+            sep = held
         if c.get("decision") == REMOVE:
+            held = sep
             continue
+        held = None
         t = c["text"]
         if label_unsupported and c["status"] == "unsupported":
-            t = f"{t} _(unsupported)_"
-        kept.append(t)
-    return " ".join(kept)
+            t = _labelled(t)
+        out += sep + t
+    return out.strip()
 
 
 def carry_decisions(new: list[dict[str, Any]], old: list[dict[str, Any]] | None) -> list[dict[str, Any]]:

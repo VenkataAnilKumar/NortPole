@@ -47,7 +47,7 @@ A fresh check after the pilot workspace work (pull requests 122 to 124, 2026-11-
 ## Agent quality and catalog (proposed 2026-12-22)
 
 - [ ] Waiting for the owner's approval: the [agent quality and catalog plan](NortPole_Agent-Quality-and-Catalog-Plan.md), nine steps in five releases. Progress is ticked in that plan's tracker, not here.
-- [ ] Three bugs found while reviewing that plan, first in its step 0: a hidden draft shown again after "Edit" (B1), bullets merged into one claim (B2), and a removed sentence still blocking approval under one pack rule (B3). Details in [REVIEW](../REVIEW.md).
+- [x] Three bugs found while reviewing that plan, fixed 2026-12-23: a hidden draft shown again after "Edit" (B1), bullets merged into one claim (B2), and a removed sentence still blocking approval under one pack rule (B3). Details in [REVIEW](../REVIEW.md).
 
 ## Integrations, Sources, skills and sign-in (decision 0008, 2026-11-16 to 2026-11-17)
 

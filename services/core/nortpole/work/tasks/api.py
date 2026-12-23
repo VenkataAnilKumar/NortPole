@@ -36,7 +36,7 @@ from nortpole.work.tasks.claims import (
     unknown_citations,
     visible_text,
 )
-from nortpole.work.tasks.export import draft_fingerprint, recheck_cited_sources, to_markdown
+from nortpole.work.tasks.export import draft_fingerprint, recheck_sources, to_markdown
 from nortpole.work.tasks.planner import PlanError, PlanResult, draft_plan
 from nortpole.work.tasks.relevance import filter_relevant
 from nortpole.work.tasks.untrusted import looks_like_instructions, neutralize_passage
@@ -78,8 +78,8 @@ class TaskView(BaseModel):
     approved_hash: str | None = None
     approved_at: datetime.datetime | None = None
     exported_at: datetime.datetime | None = None
-    # True when the owner can no longer open a cited source: the draft text,
-    # claims, sources and versions are then not returned until it is redrafted.
+    # True when the owner can no longer open a source the draft was written from: the
+    # draft text, claims, sources and versions are then not returned until it is redrafted.
     withheld: bool = False
     withheld_message: str | None = None
     schedule_id: UUID | None = None
@@ -141,17 +141,18 @@ WITHHELD_FIELDS = ("draft_text", "draft_claims", "draft_sources", "draft_version
 
 
 def _withheld_count(t: NortPoleTask) -> int:
-    """How many cited sources the owner can no longer open (0 when none, or when
-    the task has no draft). Checked from the database on every view."""
+    """How many of the draft's sources the owner can no longer open (0 when none, or
+    when the task has no draft). Checked from the database on every view and in every
+    state: a draft stays stored after the task is sent back, cancelled or run again."""
     from sqlalchemy.orm import object_session
 
-    if TaskState(t.state) not in (TaskState.DRAFT_READY, TaskState.APPROVED) or not t.draft_sources:
+    if not t.draft_sources:
         return 0
     db = object_session(t)
     owner = db.get(User, t.owner_id) if db is not None else None
     if db is None or owner is None:
         return 0
-    return recheck_cited_sources(db, owner, t.draft_sources).withheld
+    return recheck_sources(db, owner, t.draft_sources).withheld
 
 
 def _view(t: NortPoleTask) -> TaskView:
@@ -161,7 +162,7 @@ def _view(t: NortPoleTask) -> TaskView:
             data[f] = None
         data["withheld"] = True
         data["withheld_message"] = (
-            f"You can no longer open {n} source(s) this draft cites, so the draft is hidden. "
+            f"You can no longer open {n} source(s) this draft was written from, so the draft is hidden. "
             "Ask for access again, or revise the task and run it again."
         )
     elif t.review_rules and t.state in (TaskState.DRAFT_READY.value, TaskState.APPROVED.value):
@@ -176,7 +177,7 @@ def _refuse_if_withheld(t: NortPoleTask) -> None:
     if _withheld_count(t):
         raise NortPoleError(
             NortPoleErrorCode.INSUFFICIENT_PERMISSIONS,
-            "You can no longer open a source this draft cites, so it cannot be changed or approved.",
+            "You can no longer open a source this draft was written from, so it cannot be changed, approved or sent.",
         )
 
 
@@ -568,19 +569,19 @@ def export_draft(
     db_session: Session = Depends(get_session),
 ) -> ExportResult:
     """Export the approved draft as Markdown, after re-checking access to every
-    cited source. Withheld if any cited source is no longer open to the owner."""
+    source it was written from. Withheld if any is no longer open to the owner."""
     task = _own(db_session, task_id, user)
     if TaskState(task.state) is not TaskState.APPROVED or task.version != body.version:
         raise NortPoleError(NortPoleErrorCode.CONFLICT, "Only the approved draft you are looking at can be exported.")
     if task.approved_hash != draft_fingerprint(task.draft_text or "", task.draft_sources, task.draft_claims):
         raise NortPoleError(NortPoleErrorCode.CONFLICT, "The draft no longer matches what was approved.")
-    check = recheck_cited_sources(db_session, user, task.draft_sources)
+    check = recheck_sources(db_session, user, task.draft_sources)
     if check.withheld:
         _audit(user, AuditAction.TASK_EXPORT, task,
-               f"Export withheld: {check.withheld} cited source(s) no longer open", AuditOutcome.DENIED)
+               f"Export withheld: {check.withheld} source(s) no longer open", AuditOutcome.DENIED)
         raise NortPoleError(
             NortPoleErrorCode.INSUFFICIENT_PERMISSIONS,
-            f"Export withheld: you can no longer open {check.withheld} of the cited sources. "
+            f"Export withheld: you can no longer open {check.withheld} of the sources this draft was written from. "
             "Redraft the task or ask for access again.",
         )
     db_session.execute(

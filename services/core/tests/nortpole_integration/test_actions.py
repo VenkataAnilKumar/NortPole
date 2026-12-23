@@ -16,7 +16,7 @@ from nortpole.db.engine.sql_engine import get_session_with_current_tenant
 from nortpole.db.models import User, User__UserGroup
 from nortpole.error_handling.exceptions import NortPoleError
 from nortpole.work.tasks import api as tasks
-from tests.nortpole_integration.test_task_approval_export import _ready, world  # noqa: F401  (fixture)
+from tests.nortpole_integration.test_task_approval_export import _access_removed, _ready, world  # noqa: F401  (fixture)
 from tests.nortpole_integration.test_tasks_flow import _up
 
 pytestmark = pytest.mark.skipif(not _up(), reason="needs Postgres with the action tables")
@@ -308,3 +308,21 @@ def test_a_draft_only_pack_lowers_a_destination_that_would_allow_sending(world, 
         finally:
             s.query(NortPolePackVersion).filter_by(pack_id=pid).delete()
             s.commit()
+
+
+def test_the_content_to_send_is_hidden_with_the_draft(world, target) -> None:  # type: ignore[no-untyped-def]
+    with get_session_with_current_tenant() as s:
+        u, t = _approved_task(s, world["u"])
+        a = actions.propose_action(t.id, actions.Propose(target_id=target), user=u, db_session=s)
+        assert "30 days" in a.payload["markdown"] and not a.withheld
+        with _access_removed(s, world):
+            [seen] = actions.list_actions(t.id, user=u, db_session=s)
+            assert seen.withheld and "30 days" not in seen.model_dump_json()
+            with pytest.raises(NortPoleError):
+                actions.propose_action(t.id, actions.Propose(target_id=target), user=u, db_session=s)
+            with pytest.raises(NortPoleError):
+                actions.approve_action(a.id, actions.ApproveAction(version=a.version, fingerprint=a.fingerprint), user=u, db_session=s)
+            gone = actions.cancel_action(a.id, actions.VersionOnly(version=a.version), user=u, db_session=s)
+            assert gone.state == "cancelled" and gone.withheld, "it can still be cancelled"
+        [back] = actions.list_actions(t.id, user=u, db_session=s)
+        assert not back.withheld and "30 days" in back.payload["markdown"]

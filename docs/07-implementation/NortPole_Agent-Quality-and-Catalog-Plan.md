@@ -89,9 +89,9 @@ Read from the code on 2026-12-22, `main` at `da893e3`.
 | --- | --- | --- |
 | A claim is "supported" when the sentence contains any citation number | `work/tasks/claims.py` | Step 1 |
 | A run is one synchronous request. If the server stops during it, the task stays `running`: no transition out of that state is available to the owner, and no recovery job was found | `work/tasks/api.py`, `work/tasks/states.py` | Step 0 |
-| **Bug B1.** When an owner loses access to a cited source, the draft is hidden only in the states `draft_ready` and `approved`. Press "Edit", or cancel, and the API returns the hidden draft and the source passages again. Passages of sources the draft did not cite are never rechecked | `_withheld_count` in `work/tasks/api.py` | Step 0 |
-| **Bug B2.** Claims are split only at a full stop, question mark or exclamation mark. Bullets without one are joined into a single claim, so one citation marks the whole list "supported". Editing a draft or deciding on a claim also joins paragraphs together | `split_claims`, `visible_text` in `work/tasks/claims.py` | Step 0 |
-| **Bug B3.** With the pack rule `all_claims_supported`, removing an unsupported sentence does not help: it is still counted and the draft can never be approved. No shipped pack uses this rule | `work/packs/review_rules.py` | Step 0 |
+| **Bug B1, fixed 2026-12-23.** When an owner loses access to a cited source, the draft is hidden only in the states `draft_ready` and `approved`. Press "Edit", or cancel, and the API returns the hidden draft and the source passages again. Passages of sources the draft did not cite are never rechecked | `_withheld_count` in `work/tasks/api.py` | Step 0 |
+| **Bug B2, fixed 2026-12-23.** Claims are split only at a full stop, question mark or exclamation mark. Bullets without one are joined into a single claim, so one citation marks the whole list "supported". Editing a draft or deciding on a claim also joins paragraphs together | `split_claims`, `visible_text` in `work/tasks/claims.py` | Step 0 |
+| **Bug B3, fixed 2026-12-23.** With the pack rule `all_claims_supported`, removing an unsupported sentence does not help: it is still counted and the draft can never be approved. No shipped pack uses this rule | `work/packs/review_rules.py` | Step 0 |
 | Each model call has a total limit of 60 seconds by default | `configs/chat_configs.py` | Steps 0, 1, 2 |
 | Evaluating a pack is also one synchronous request that runs every case | `work/packs/api.py` | Steps 0, 1 |
 | The worker that would take these jobs runs 2 at a time and also runs the schedules and other periodic work | `infrastructure/profiles/staging/docker-compose.retrieval.yml` | Step 0 |
@@ -125,8 +125,8 @@ Read from the code on 2026-12-22, `main` at `da893e3`.
 
 ### Design and architecture
 
-- **Bugs first.** B1, B2 and B3 are one small pull request before anything else, each with a test that fails today. For B2, each claim stores where it starts and ends in the draft, so the draft is rebuilt from the original text. Drafts already saved keep their old claims until they are edited.
-- **Hiding.** B1's fix moves the decision to one function that covers all states and all stored source text, so later steps cannot forget it.
+- **Bugs first.** B1, B2 and B3 are one small pull request before anything else, each with a test that failed before the fix. **Done 2026-12-23**, not yet reviewed by anyone else. For B2, each claim stores the exact text before it (line breaks, bullet or number), so the draft is rebuilt unchanged. Headings and table separators are items without a decision; anything that joins or counts claims must expect the statuses `heading` and `layout`. Drafts already saved keep their old claims until they are edited.
+- **Hiding.** One function decides, for all states and all sources the draft was written from. A proposed send keeps its own copy of the draft, so it is hidden with it. New fields that hold source text must join the list of hidden fields.
 - **Data.** Add to `nortpole_task`: `run_step` (`searching`, `drafting`, `checking`, `repairing`) and `run_heartbeat_at`. A pack evaluation gains a state and a heartbeat.
 - **Execution.** Move the body of `run_task` into `work/tasks/execution.py`. The saved row is the job. With workers, a Celery task takes it. Without workers, the existing periodic poller thread takes it, one at a time. If the message to the worker is lost, the recovery job sends it again.
 - **Own queue.** A separate queue and worker, so long runs cannot hold up schedules. Update the staging profile, and say in the deployment document how many can run at once.
@@ -252,7 +252,7 @@ Security review of the prompt and quote test. Check the wording with someone who
 
 - **State.** Uses `reworking` from step 1: `DRAFT_READY → REWORKING → DRAFT_READY`, whether repair succeeds, fails or is cancelled. A failure keeps the old draft and shows why.
 - **Before sending.** The owner's access to every passage and the pack's requirements are checked again. A hidden draft cannot be repaired.
-- **Repair by replacement.** The model returns a replacement for each selected sentence number. Code puts them in place using the positions stored in step 0, so S2-2 holds by construction rather than by asking the model.
+- **Repair by replacement.** The model returns a replacement for each selected sentence number. Code puts them in place using the layout stored in step 0, so S2-2 holds by construction rather than by asking the model.
 - **Input.** The sentence, the checker's reason, the owner's note and the passages of this run. No new search. If the sources do not cover it, the correct repair is to remove the sentence or state the gap.
 - **History.** `draft_versions` gains `by: "repair"`, the round and the sentences changed.
 - **API.** `POST /tasks/{id}/repair` with the version, draft fingerprint, sentence numbers and note. `POST /tasks/{id}/draft/restore` with a version number; it creates a new version.
@@ -520,7 +520,7 @@ Steps 0 to 2 were checked against the code once, by the author (section 16). Tha
 | # | Severity | Finding | Fixed in the plan |
 | --- | --- | --- | --- |
 | 1 | Blocker | The new state would have shown a draft that should be hidden, and the checker's quotes were not on the list of hidden fields | S0-9, S1-12, one hiding function |
-| 2 | Blocker | Claims come from a splitter that merges bullets and loses paragraphs, so checks and repairs would have worked on the wrong text | S0-10, stored positions |
+| 2 | Blocker | Claims come from a splitter that merges bullets and loses paragraphs, so checks and repairs would have worked on the wrong text | S0-10, stored layout |
 | 3 | Major | After an edit there was no way to check again, so a pack with `block` could never be approved | S1-10 |
 | 4 | Major | A batch of 8 claims would pass the 60-second model limit on the local model and come back as Not checked | Batches of 4, own time limit, one retry each |
 | 5 | Major | Long runs would have shared a queue of 2 with the schedules | S0-8, own queue |
@@ -532,4 +532,4 @@ Steps 0 to 2 were checked against the code once, by the author (section 16). Tha
 | 11 | Minor | Accuracy targets had no case counts | 270 cases, with the margin of error |
 | 12 | Minor | Usage, categories and copied model limits were loosely defined | Steps 3, 4, 5 |
 
-No Blocker or Major finding is open in the parts that were checked.
+No Blocker or Major finding is open in the parts that were checked. The three bugs were fixed the same day; [REVIEW](../REVIEW.md) has the tests.

@@ -38,7 +38,7 @@ interface Task {
   withheld: boolean;
   withheld_message: string | null;
   rule_results?: { kind: string; severity: "block" | "warn"; message: string; passed: boolean; detail: string }[];
-  draft_claims: { i: number; text: string; cites: number[]; status: "supported" | "unsupported" | "notice"; decision: "keep" | "remove" | null }[] | null;
+  draft_claims: { i: number; text: string; sep?: string; cites: number[]; status: "supported" | "unsupported" | "notice" | "heading" | "layout"; decision: "keep" | "remove" | null }[] | null;
   approved_at: string | null;
   exported_at: string | null;
 }
@@ -293,14 +293,22 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
           ) : task.draft_claims && task.draft_claims.length > 0 ? (
             <ul className="flex flex-col gap-2" data-testid="task-claims">
               {task.draft_claims.map((c) => {
+                if (c.status === "layout") return null;
+                if (c.status === "heading") {
+                  return (
+                    <li key={c.i} className="pt-2 text-sm font-semibold text-text-05" data-testid="claim-heading">{c.text.replace(/^#+\s+|\*\*/g, "")}</li>
+                  );
+                }
                 const removed = c.decision === "remove";
+                // The bullet or number before the sentence, which is stored apart from its text.
+                const marker = c.sep?.split("\n").pop()?.trim();
                 const needsDecision = c.status === "unsupported" && c.decision === null && task.state === "draft_ready";
                 return (
                   <li
                     key={c.i}
                     className={`rounded-xl border px-3 py-2 text-sm ${c.status === "unsupported" ? "border-status-warning-02" : "border-border-01"}`}
                   >
-                    <span className={removed ? "text-text-03 line-through" : "text-text-05"}>{c.text}</span>
+                    <span className={removed ? "text-text-03 line-through" : "text-text-05"}>{marker ? `${marker} ${c.text}` : c.text}</span>
                     <span className="ml-2 text-xs text-text-03">
                       {c.status === "notice"
                         ? "notice"

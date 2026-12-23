@@ -375,7 +375,7 @@ def _run_to_draft(s, u, t, text, cited):  # type: ignore[no-untyped-def]
         t = tasks.start_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
     t = tasks.accept_plan(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
     with patch.object(tasks, "gather_evidence", return_value=ev), patch.object(tasks, "filter_relevant", side_effect=lambda *a, **k: a[-1]), \
-         patch.object(tasks, "recheck_cited_sources", return_value=SimpleNamespace(withheld=False)), \
+         patch.object(tasks, "recheck_sources", return_value=SimpleNamespace(withheld=False)), \
          patch.object(tasks, "draft_answer", return_value=DraftResult(text, cited, 0, "local")):
         return tasks.run_task(t.id, tasks.VersionOnly(version=t.version), user=u, db_session=s)
 
