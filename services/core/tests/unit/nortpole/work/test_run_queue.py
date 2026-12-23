@@ -14,9 +14,8 @@ from nortpole.work.tasks.states import TaskAction, TaskState, next_state
 class Kind:
     """Jobs from a list, in place of a table."""
 
-    name = "fake"
-
-    def __init__(self, jobs=(), slots=None, run=None) -> None:  # type: ignore[no-untyped-def]
+    def __init__(self, jobs=(), slots=None, run=None, name="fake") -> None:  # type: ignore[no-untyped-def]
+        self.name = name
         self.jobs, self.slots, self.run = list(jobs), slots, run
         self.done: list[int] = []
         self.interrupted: list[int] = []
@@ -128,6 +127,20 @@ def test_an_evaluation_leaves_a_thread_for_tasks(running) -> None:  # type: igno
         assert _until(lambda: sorted(evaluations.done) == [1, 2]), "the second one follows"
 
 
+def test_long_runs_do_not_hold_up_a_plan(running) -> None:  # type: ignore[no-untyped-def]
+    hold = threading.Event()
+    runs, plans = Kind([1, 2], run=lambda *_: hold.wait(5)), Kind(name=run_queue.PLAN)
+    with patch.object(run_queue, "POLL_SECONDS", 60):
+        running(plans, runs, threads=2)
+        assert _until(lambda: not runs.jobs)
+        plans.jobs.append(3)
+        run_queue.wake()
+        try:
+            assert _until(lambda: plans.done == [3]) and runs.done == []
+        finally:
+            hold.set()
+
+
 def test_the_heartbeat_continues_during_a_slow_call_and_tells_when_the_job_is_lost() -> None:
     seen: list[bool] = []
 
@@ -165,6 +178,13 @@ def test_threads_setting(monkeypatch, value, threads) -> None:  # type: ignore[n
 
 def test_a_dead_server_is_told_from_a_slow_model() -> None:
     assert run_queue.STALE_SECONDS >= 10 * run_queue.BEAT_SECONDS
+
+
+def test_a_plan_being_drafted_can_only_be_cancelled_by_its_owner() -> None:
+    assert next_state(TaskState.PLANNING, TaskAction.CANCEL) is TaskState.CANCELLED
+    for action in (TaskAction.START, TaskAction.REVISE, TaskAction.ACCEPT, TaskAction.RUN):
+        with pytest.raises(Exception, match="cannot"):
+            next_state(TaskState.PLANNING, action)
 
 
 def test_a_running_task_can_be_cancelled_but_not_edited_or_started_again() -> None:

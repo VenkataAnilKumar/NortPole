@@ -130,13 +130,14 @@ Read from the code on 2026-12-22, `main` at `da893e3`.
 - **Data.** `nortpole_task` has `run_step` (`searching`, `drafting`; steps 1 and 2 add `checking` and `repairing`), `run_heartbeat_at` (empty while the run waits) and `run_cancelled_at`. A pack evaluation is a row of its own in `nortpole_pack_eval_run`, so an earlier result stays in force until the new one is complete.
 - **Execution.** The body of `run_task` is in `work/tasks/execution.py`. The saved row is the job. `work/run_queue.py` starts a few threads in every API process, with or without background workers, and a thread claims the oldest waiting row with one conditional update. No message is sent, so none can be lost. *Changed on 2026-12-23: the first design used a Celery task with workers and the periodic poller without them. The poller does its jobs one after another, so a long run would have held up the others, and the settings do not say whether a worker is running.*
 - **Own threads.** Runs share nothing with schedules or other periodic work. `NORTPOLE_RUN_THREADS` sets how many run at once in each API process (2 by default, 0 for none), and at most one of them is an evaluation. The [staging profile](../../infrastructure/profiles/staging/README.md) explains it.
+- **Plans too** (added 2026-12-23). "Start" queues the plan in the same way, and each process has one more thread that takes only plans, so long runs do not hold it up. Schedules draft the plan in their own worker, with the same heartbeat.
 - **Database.** No connection or transaction is held open while a language model call waits. The search itself, with its embedding call, still holds one.
 - **Writes.** Every write names the task version, as today. Starting, cancelling and recovering a run raise the version, so a late result matches no row and is dropped. The heartbeat does not raise it.
 - **Requirements checked twice.** Pack trust, evaluation, route and the owner's account are checked at the click and again when the job starts.
 - **Recovery.** The heartbeat is renewed every 15 seconds on a timer, also while a model call waits, so a slow model is not mistaken for a dead run. Every API process marks a run failed when its heartbeat is older than 3 minutes. A server that stops in the normal way marks its own runs failed at once.
-- **States.** `RUNNING → CANCELLED` is allowed. The schedule code treats a cancelled task as a refused plan and pauses after three; `run_cancelled_at` tells it that the plan had been accepted.
+- **States.** `PLANNING → CANCELLED` and `RUNNING → CANCELLED` are allowed. The schedule code treats a cancelled task as a refused plan and pauses after three; `run_cancelled_at` tells it that no plan was turned down.
 - **Evaluation.** The result is recorded only if the default model is still the one the evaluation started on, and the administrator who asked still has the permission.
-- **API.** `POST /tasks/{id}/run` returns the task in `running`. The page polls the existing `GET /tasks/{id}`.
+- **API.** `POST /tasks/{id}/start` returns the task in `planning`, and `POST /tasks/{id}/run` returns it in `running`. The page polls the existing `GET /tasks/{id}`.
 - **Risk.** Callers that expect a finished draft in the response break. Find them all in the design review.
 
 ### Code

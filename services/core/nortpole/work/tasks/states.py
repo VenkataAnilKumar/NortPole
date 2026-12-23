@@ -5,7 +5,7 @@ from enum import Enum
 
 class TaskState(str, Enum):
     DRAFT = "draft"  # editable; nothing runs
-    PLANNING = "planning"  # started; a plan is being drafted
+    PLANNING = "planning"  # started: waiting for a free runner, then a plan is being drafted
     PLAN_REVIEW = "plan_review"  # the owner reviews the proposed plan
     PLAN_ACCEPTED = "plan_accepted"  # the owner accepted; the run comes next
     PLAN_FAILED = "plan_failed"  # no plan could be made; can be edited and restarted
@@ -36,6 +36,7 @@ ALLOWED: dict[tuple[TaskState, TaskAction], TaskState] = {
     (TaskState.DRAFT, TaskAction.CANCEL): TaskState.CANCELLED,
     (TaskState.PLANNING, TaskAction.PLAN_READY): TaskState.PLAN_REVIEW,
     (TaskState.PLANNING, TaskAction.PLAN_FAILED): TaskState.PLAN_FAILED,
+    (TaskState.PLANNING, TaskAction.CANCEL): TaskState.CANCELLED,
     (TaskState.PLAN_REVIEW, TaskAction.ACCEPT): TaskState.PLAN_ACCEPTED,
     (TaskState.PLAN_REVIEW, TaskAction.REVISE): TaskState.DRAFT,
     (TaskState.PLAN_REVIEW, TaskAction.CANCEL): TaskState.CANCELLED,

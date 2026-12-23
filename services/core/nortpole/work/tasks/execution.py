@@ -1,6 +1,6 @@
-"""Runs an accepted plan in the background: gather evidence as the owner, then draft a cited answer.
+"""Drafts plans and runs accepted ones in the background, as the owner. A run gathers evidence, then drafts a cited answer.
 
-The task row is the job (see `work/run_queue.py`). A run belongs to the task version its start
+The task row is the job (see `work/run_queue.py`): `planning` is a plan, `running` a run. Each belongs to the task version its start
 created. Cancelling and recovering raise that version, so a result that comes late changes nothing.
 No database connection is held while a model call waits.
 """
@@ -25,8 +25,8 @@ from nortpole.error_handling.exceptions import NortPoleError
 from nortpole.governance.route_policy.audit import record_audit
 from nortpole.utils.audit import AuditAction, AuditOutcome
 from nortpole.utils.logger import setup_logger
-from nortpole.work.run_queue import STALE_SECONDS, Job
-from nortpole.work.tasks.api import _enforce_pack_requirements, _move
+from nortpole.work.run_queue import PLAN, STALE_SECONDS, Job
+from nortpole.work.tasks.api import PLAN_CRASHED, _enforce_pack_requirements, _move, write_plan
 from nortpole.work.tasks.claims import split_claims
 from nortpole.work.tasks.drafter import draft_answer
 from nortpole.work.tasks.evidence import gather_evidence, gather_trigger_evidence
@@ -38,24 +38,26 @@ from nortpole.work.tasks.untrusted import looks_like_instructions, neutralize_pa
 
 logger = setup_logger()
 
+PLANNING = "planning"
 SEARCHING = "searching"
 DRAFTING = "drafting"
 INTERRUPTED = "The run was interrupted before a draft was ready. Try again."
-NOT_ALLOWED = "This run did not start, because your account may no longer run tasks."
+PLAN_INTERRUPTED = "Planning was interrupted before the plan was ready. Choose Revise, then start again."
+NOT_ALLOWED = "This did not start, because your account may no longer run tasks."
 
 
 class _Replaced(Exception):
     """The run was cancelled or recovered: stop, and write nothing."""
 
 
-def _current(job: Job) -> tuple[Any, ...]:
-    return (NortPoleTask.id == job.id, NortPoleTask.version == job.attempt, NortPoleTask.state == TaskState.RUNNING.value)
+def _current(job: Job, state: TaskState) -> tuple[Any, ...]:
+    return (NortPoleTask.id == job.id, NortPoleTask.version == job.attempt, NortPoleTask.state == state.value)
 
 
-def _touch(db: Session, job: Job, **values: Any) -> bool:
+def _touch(db: Session, job: Job, state: TaskState = TaskState.RUNNING, **values: Any) -> bool:
     """Renew the heartbeat of the current attempt. The version and `updated_at` stay: nothing the owner sees changed."""
     result = db.execute(
-        update(NortPoleTask).where(*_current(job))
+        update(NortPoleTask).where(*_current(job, state))
         .values(run_heartbeat_at=func.now(), updated_at=NortPoleTask.updated_at, **values)
         .execution_options(synchronize_session=False)
     )
@@ -74,7 +76,7 @@ def _finish(db: Session, job: Job, user: User, action: TaskAction, **values: Any
     except NortPoleError as e:
         if e.error_code not in (NortPoleErrorCode.CONFLICT, NortPoleErrorCode.NOT_FOUND):
             raise
-        logger.info("dropped the result of a task run that was cancelled or replaced task_id=%s", job.id)
+        logger.info("dropped the result of a plan or run that was cancelled or replaced task_id=%s", job.id)
 
 
 def _draft(db: Session, job: Job, task: NortPoleTask, user: User) -> dict[str, Any]:
@@ -133,19 +135,30 @@ def _draft(db: Session, job: Job, task: NortPoleTask, user: User) -> dict[str, A
     )
 
 
-class TaskRuns:
-    name = "task"
+class _TaskJobs:
+    """Tasks in one state, as jobs. What differs between plans and runs is what the job does and how its failure is told."""
+
+    name: str
     slots: threading.Semaphore | None = None  # as many as there are threads
+    state: TaskState
+    first_step: str
+    failed: TaskAction
+    error_field: str
+    interrupted: str
+    crashed: str
+
+    def _work(self, db: Session, job: Job, task: NortPoleTask, user: User) -> None:
+        raise NotImplementedError
 
     def claim(self) -> Job | None:
-        """Take the run that has waited longest. An empty heartbeat means nobody has it."""
-        waiting = (NortPoleTask.state == TaskState.RUNNING.value, NortPoleTask.run_heartbeat_at.is_(None))
+        """Take the task that has waited longest. An empty heartbeat means nobody has it."""
+        waiting = (NortPoleTask.state == self.state.value, NortPoleTask.run_heartbeat_at.is_(None))
         with get_session_with_current_tenant() as db:
             row = db.execute(
                 update(NortPoleTask)
                 .where(NortPoleTask.id == select(NortPoleTask.id).where(*waiting).order_by(NortPoleTask.updated_at)
                        .limit(1).with_for_update(skip_locked=True).scalar_subquery(), *waiting)
-                .values(run_heartbeat_at=func.now(), run_step=SEARCHING, updated_at=NortPoleTask.updated_at)
+                .values(run_heartbeat_at=func.now(), run_step=self.first_step, updated_at=NortPoleTask.updated_at)
                 .returning(NortPoleTask.id, NortPoleTask.version)
                 .execution_options(synchronize_session=False)
             ).first()
@@ -154,58 +167,83 @@ class TaskRuns:
 
     def beat(self, job: Job) -> bool:
         with get_session_with_current_tenant() as db:
-            return _touch(db, job)
+            return _touch(db, job, self.state)
 
     def execute(self, job: Job, stopped: Callable[[], bool]) -> None:  # noqa: ARG002  (each step checks the row itself)
         with get_session_with_current_tenant() as db:
             task = db.get(NortPoleTask, job.id)
-            if task is None or task.version != job.attempt or task.state != TaskState.RUNNING.value:
+            if task is None or task.version != job.attempt or task.state != self.state.value:
                 return
             user = db.get(User, task.owner_id)
             if user is None:
                 return  # the account was deleted, and its tasks with it
-            # The owner's rights now, not when they clicked: the run may have waited.
+            # The owner's rights now, not when they clicked: the job may have waited.
             if not user.is_active or not has_global_permission(user, Permission.BASIC_ACCESS):
-                _finish(db, job, user, TaskAction.RUN_FAILED, run_error=NOT_ALLOWED)
+                self._fail(db, job, user, NOT_ALLOWED)
                 return
             try:
                 _enforce_pack_requirements(db, task, user)
-                values = _draft(db, job, task, user)
+                self._work(db, job, task, user)
             except _Replaced:
                 logger.info("stopped a task run that was cancelled or replaced task_id=%s", job.id)
-                return
             except NortPoleError as e:
                 db.rollback()
-                _finish(db, job, user, TaskAction.RUN_FAILED, run_error=e.detail)
-                return
+                self._fail(db, job, user, e.detail)
             except Exception:
-                logger.exception("task run failed task_id=%s", job.id)
+                logger.exception("task %s failed task_id=%s", self.name, job.id)
                 db.rollback()
-                _finish(db, job, user, TaskAction.RUN_FAILED,
-                        run_error="The run stopped before a draft was ready. Try again in a moment.")
-                return
-            _finish(db, job, user, TaskAction.DRAFT_DONE, **values)
+                self._fail(db, job, user, self.crashed)
 
-    def _fail(self, db: Session, task_id: UUID, attempt: int) -> None:
-        task = db.get(NortPoleTask, task_id)
+    def _fail(self, db: Session, job: Job, user: User, message: str) -> None:
+        _finish(db, job, user, self.failed, **{self.error_field: message})
+
+    def _give_up(self, db: Session, job: Job) -> None:
+        task = db.get(NortPoleTask, job.id)
         user = db.get(User, task.owner_id) if task is not None else None
         if user is not None:
-            _finish(db, Job(id=task_id, attempt=attempt), user, TaskAction.RUN_FAILED, run_error=INTERRUPTED)
+            self._fail(db, job, user, self.interrupted)
 
     def interrupt(self, job: Job) -> None:
         with get_session_with_current_tenant() as db:
-            self._fail(db, job.id, job.attempt)
+            self._give_up(db, job)
 
     def recover(self) -> int:
         with get_session_with_current_tenant() as db:
             dead = db.execute(select(NortPoleTask.id, NortPoleTask.version).where(
-                NortPoleTask.state == TaskState.RUNNING.value,
+                NortPoleTask.state == self.state.value,
                 NortPoleTask.run_heartbeat_at < func.now() - datetime.timedelta(seconds=STALE_SECONDS),
             )).all()
             for task_id, version in dead:
-                logger.warning("task run lost its server task_id=%s", task_id)
-                self._fail(db, task_id, version)
+                logger.warning("task %s lost its server task_id=%s", self.name, task_id)
+                self._give_up(db, Job(id=task_id, attempt=version))
         return len(dead)
 
 
+class PlanRuns(_TaskJobs):
+    name = PLAN
+    state = TaskState.PLANNING
+    first_step = PLANNING
+    failed = TaskAction.PLAN_FAILED
+    error_field = "plan_error"
+    interrupted = PLAN_INTERRUPTED
+    crashed = PLAN_CRASHED
+
+    def _work(self, db: Session, job: Job, task: NortPoleTask, user: User) -> None:  # noqa: ARG002
+        write_plan(db, task, user)
+
+
+class TaskRuns(_TaskJobs):
+    name = "run"
+    state = TaskState.RUNNING
+    first_step = SEARCHING
+    failed = TaskAction.RUN_FAILED
+    error_field = "run_error"
+    interrupted = INTERRUPTED
+    crashed = "The run stopped before a draft was ready. Try again in a moment."
+
+    def _work(self, db: Session, job: Job, task: NortPoleTask, user: User) -> None:
+        _finish(db, job, user, TaskAction.DRAFT_DONE, **_draft(db, job, task, user))
+
+
+PLAN_RUNS = PlanRuns()
 TASK_RUNS = TaskRuns()

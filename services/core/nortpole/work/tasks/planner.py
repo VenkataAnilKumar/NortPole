@@ -14,6 +14,7 @@ from nortpole.llm.interfaces import GenerationContext
 from nortpole.llm.models import GenerationOptions, GenerationRequest, UserMessage
 from nortpole.governance.route_policy.enforce import enforce_route
 from nortpole.tracing.flows import LLMFlow
+from nortpole.work.run_queue import release_connection
 
 PLAN_SYSTEM_PROMPT = (
     "You write a work plan. You do NOT answer the request and you state no facts about it. "
@@ -61,6 +62,7 @@ def draft_plan(db_session: Session, user: User, title: str, request: str, desire
     llm = get_default_llm()
     # Raises POLICY_BLOCKED (and records it) before anything is sent.
     decision = enforce_route(db_session, llm.config.model_configuration_id, actor=user, purpose="task_plan")
+    release_connection(db_session)
     reply = llm.invoke(
         GenerationRequest(
             system_prompt=PLAN_SYSTEM_PROMPT + (" " + _GUIDE_RULE() if guides else ""),
@@ -87,6 +89,7 @@ def draft_agent_plan(db_session: Session, user: User, title: str, request: str, 
 
     llm = get_default_llm()
     decision = enforce_route(db_session, llm.config.model_configuration_id, actor=user, purpose="task_plan")
+    release_connection(db_session)
     reply = llm.invoke(
         GenerationRequest(
             system_prompt=plan_system_prompt(agent),

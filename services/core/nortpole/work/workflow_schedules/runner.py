@@ -327,7 +327,7 @@ def _fire_locked(db: Session, s: NortPoleWorkflowSchedule, run: NortPoleWorkflow
     prev = db.scalar(select(NortPoleWorkflowRun).where(NortPoleWorkflowRun.schedule_id == s.id, NortPoleWorkflowRun.task_id.isnot(None))
                      .order_by(NortPoleWorkflowRun.fired_at.desc()).limit(1)) if run.retry_of_id is None and trigger_input is None else None
     prev_task = db.get(NortPoleTask, prev.task_id) if prev and prev.task_id else None
-    # Stopping a run is not a refusal: its plan had been accepted.
+    # Stopping a run or the drafting of a plan is not a refusal: no plan was turned down.
     run_stopped = prev_task is not None and prev_task.run_cancelled_at is not None
     if prev_task is not None and prev_task.state in NOT_ACCEPTED and not run_stopped:
         if prev_task.state == TaskState.PLAN_REVIEW.value and s.unaccepted_streak + 1 < MAX_STREAK:
@@ -356,10 +356,10 @@ def _fire_locked(db: Session, s: NortPoleWorkflowSchedule, run: NortPoleWorkflow
     db.flush()
     run.task_id = task.id
     db.commit()
-    from nortpole.work.tasks.api import plan_task
+    from nortpole.work.tasks.api import plan_scheduled_task
 
     try:
-        final, result = plan_task(db, task.id, user, 1, scheduled=True)
+        final, result = plan_scheduled_task(db, task.id, user, 1)
     except NortPoleError as e:  # pack requirements refused before planning: the draft never started
         db.rollback()
         run.task_id = None
@@ -370,6 +370,8 @@ def _fire_locked(db: Session, s: NortPoleWorkflowSchedule, run: NortPoleWorkflow
         s.skip_streak = 0
         db.commit()
         return _record(db, s, run, "plan_ready", None, final.id, result.route_kind, (result.input_tokens, result.output_tokens), actor=user)
+    if final.state == TaskState.CANCELLED.value:  # the owner's choice, so not a failure that counts towards a pause
+        return _record(db, s, run, "skipped", "You cancelled this run while its plan was being drafted.", final.id, actor=user)
     s.skip_streak += 1
     run = _record(db, s, run, "plan_failed", final.plan_error, final.id, actor=user)
     if s.skip_streak >= MAX_STREAK:

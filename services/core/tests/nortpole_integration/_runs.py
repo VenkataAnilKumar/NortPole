@@ -1,17 +1,38 @@
-"""Start a run or an evaluation and carry it out here, as the background runner would."""
+"""Start a plan, a run or an evaluation and carry it out here, as the background runner would."""
 
 from nortpole.db.enums import Permission
 from nortpole.work.run_queue import Job
 from nortpole.work.tasks import api
-from nortpole.work.tasks.execution import TASK_RUNS
+from nortpole.work.tasks.execution import PLAN_RUNS, TASK_RUNS
 from nortpole.work.tasks.states import TaskState
 
 
-def start_run(s, user, task):  # type: ignore[no-untyped-def]
-    """Press Run. The runner checks the owner's stored permission, which these made-up accounts lack."""
+def _allow(s, user) -> None:  # type: ignore[no-untyped-def]
+    """The runner checks the owner's stored permission, which these made-up accounts lack."""
     if not user.effective_permissions:
         user.effective_permissions = [Permission.BASIC_ACCESS.value]
         s.commit()
+
+
+def start_plan(s, user, task):  # type: ignore[no-untyped-def]
+    """Press Start."""
+    _allow(s, user)
+    t = api.start_task(task.id, api.VersionOnly(version=task.version), user=user, db_session=s)
+    assert t.state is TaskState.PLANNING and t.plan is None, "starting returns at once"
+    s.commit()  # give the connection back: the tests allow two, and the plan needs them
+    return t
+
+
+def plan_to_end(s, user, task):  # type: ignore[no-untyped-def]
+    t = start_plan(s, user, task)
+    PLAN_RUNS.execute(Job(t.id, t.version), lambda: False)
+    s.expire_all()
+    return api.get_task(t.id, user=user, db_session=s)
+
+
+def start_run(s, user, task):  # type: ignore[no-untyped-def]
+    """Press Run."""
+    _allow(s, user)
     t = api.run_task(task.id, api.VersionOnly(version=task.version), user=user, db_session=s)
     assert t.state is TaskState.RUNNING, "starting returns at once"
     s.commit()  # give the connection back: the tests allow two, and the run needs them

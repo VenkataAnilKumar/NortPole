@@ -21,7 +21,7 @@ from nortpole.work.tasks.evidence import Evidence
 from nortpole.work.tasks.models import NortPoleTask
 from nortpole.work.tasks.planner import PlanResult
 from nortpole.work.tasks.states import TaskState
-from tests.nortpole_integration._runs import run_to_end
+from tests.nortpole_integration._runs import plan_to_end, run_to_end
 from tests.nortpole_integration.test_retrieval_acl import DIM, TENANT, _chunk, _opensearch_up
 from tests.nortpole_integration.test_tasks_flow import _mock_model_up, _up
 
@@ -70,7 +70,7 @@ def _accepted(s, uid):  # type: ignore[no-untyped-def]
     u = s.get(User, uid)
     t = api.create_draft(api.TaskDraft(title="Receipts", request="When are travel receipts due?"), user=u, db_session=s)
     with patch.object(api, "draft_plan", return_value=PlanResult(["Find sources", "Draft"], "local")):
-        t = api.start_task(t.id, api.VersionOnly(version=t.version), user=u, db_session=s)
+        t = plan_to_end(s, u, t)
     return u, api.accept_plan(t.id, api.VersionOnly(version=t.version), user=u, db_session=s)
 
 
