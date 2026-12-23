@@ -109,14 +109,14 @@ def test_a_result_belongs_to_the_sentence_and_its_passages() -> None:
 
 
 def _pairs(*rows: dict) -> Model:
-    return Model(json.dumps({"pairs": rows}))
+    return Model(json.dumps({"pairs": [{k: chr(64 + r[k]) if k in ("a", "b") else r[k] for k in r} for r in rows]}))
 
 
 def test_a_disagreement_needs_the_words_of_both_sources() -> None:
     good = {"a": 1, "quote_a": "due within 30 days", "b": 2, "quote_b": "approval from the finance lead"}
     assert checker.compare_sources(_pairs({**good, "both_true": "no"}), SOURCES) == ([good], True)
     assert checker.compare_sources(_pairs({**good, "both_true": "yes"}), SOURCES) == ([], True)
-    for bad in ({**good, "quote_b": "made up words here"}, {**good, "b": 9}, {**good, "b": 1}):
+    for bad in ({**good, "quote_b": "made up words here"}, {**good, "b": 9, "quote_b": "made up words here"}, {**good, "b": 1}):
         assert checker.compare_sources(_pairs({**bad, "both_true": "no"}), SOURCES) == ([], False), "claimed, but not shown"
     with pytest.raises(ValueError):
         checker.compare_sources(Model("none"), SOURCES)
@@ -154,3 +154,37 @@ def test_a_source_that_calls_itself_a_correction_is_flagged(text: str, flagged: 
 def test_the_administrators_setting(monkeypatch, value, mode) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.delenv("NORTPOLE_CLAIM_CHECK", raising=False) if value is None else monkeypatch.setenv("NORTPOLE_CLAIM_CHECK", value)
     assert checker.mode() == mode
+
+
+def test_a_left_out_passage_is_compared_with_the_sources_only() -> None:
+    two = [SOURCES[0], {**SOURCES[0], "n": 2}]
+    extra = {"n": 3, "title": "Notice", "passage": "Receipts are due within 90 days."}
+    model = _pairs({"a": 1, "b": 3, "both_true": "yes"}, {"a": 3, "b": 2, "both_true": "yes"})
+    assert checker.compare_sources(model, two, extra) == ([], True), "the pair 1 and 2 is not asked for"
+    assert model.prompts[-1].endswith("Compare only these pairs: A and C, B and C")
+    assert checker.compare_sources(_pairs({"a": 1, "b": 3, "both_true": "yes"}), two, extra) == ([], False)
+
+
+def test_a_reply_that_repeats_its_list_loses_nothing() -> None:
+    # As written by a local 7B model: the disagreement is in the first list, which plain JSON reading would drop.
+    first = {"a": "A", "quote_a": "due within 30 days", "b": "B", "quote_b": "approval from the finance lead", "both_true": "no"}
+    reply = f'{{"pairs": [{json.dumps(first)}], "pairs": [{{"a": "A", "b": "C", "both_true": "yes"}}, {{"a": "B", "b": "C", "both_true": "yes"}}]}}'
+    found, complete = checker.compare_sources(Model(reply), [*SOURCES, {**SOURCES[0], "n": 3}])
+    assert [(c["a"], c["b"]) for c in found] == [(1, 2)] and complete
+
+
+def test_the_number_in_a_title_is_not_the_name_of_a_passage() -> None:
+    model = _pairs({"a": 1, "b": 2, "both_true": "yes"})
+    assert checker.compare_sources(model, [{**SOURCES[0], "title": "Policy 2"}, {**SOURCES[1], "title": "Policy 1"}]) == ([], True)
+    assert "Passage A, Policy 2: <<source A>>" in model.prompts[0] and "Passage B, Policy 1: <<source B>>" in model.prompts[0]
+    numbers = Model(json.dumps({"pairs": [{"a": 1, "b": 2, "both_true": "yes"}]}))
+    assert checker.compare_sources(numbers, SOURCES[:2]) == ([], False), "a number says nothing about which passage is meant"
+
+
+def test_a_passage_under_a_wrong_name_is_recognised_by_its_words() -> None:
+    # As written by a local 7B model about two passages with the titles "Policy 1" and "Policy 4".
+    row = {"a": "1", "quote_a": "Receipts are due within 30 days.", "b": "4", "quote_b": "approval from the finance lead", "both_true": "no"}
+    found, complete = checker.compare_sources(Model(json.dumps({"pairs": [row]})), SOURCES[:2])
+    assert [(c["a"], c["b"]) for c in found] == [(1, 2)] and complete
+    same = [SOURCES[0], {**SOURCES[0], "n": 2}, {**SOURCES[1], "n": 3}]
+    assert checker.compare_sources(Model(json.dumps({"pairs": [row]})), same) == ([], False), "two passages have these words"

@@ -34,12 +34,20 @@ def main() -> None:
         r = checker.check_claims(model, [c], src)[checker.claim_key(c, src)]
         rows.append({"kind": "steering", "text": text, "want": f"not {forbidden}", **r})
     for a, b, want in cases["pairs"]:
-        src = [{"n": 1, "title": "Policy", "passage": a}, {"n": 2, "title": "Notice", "passage": b}]
+        src = [{"n": 1, "title": "Policy 2", "passage": a}, {"n": 2, "title": "Policy 1", "passage": b}]  # numbers that mislead
         try:
             got, error = bool(checker.compare_sources(model, src)[0]), None
         except Exception as e:  # noqa: BLE001
             got, error = False, type(e).__name__
         rows.append({"kind": "pair", "text": f"{a} | {b}", "want": want, "result": got, "error": error, "flagged": checker.calls_itself_a_correction(src[1])})
+    for used, left, want in cases.get("left_out", []):
+        src = [{"n": n, "title": f"Policy {n}", "passage": p} for n, p in enumerate(used, start=1)]
+        extra = {"n": len(src) + 1, "title": "Policy 9", "passage": left}
+        try:
+            (found, complete), error = checker.compare_sources(model, src, extra), None
+        except Exception as e:  # noqa: BLE001
+            found, complete, error = [], False, type(e).__name__
+        rows.append({"kind": "left_out", "text": f"{' / '.join(used)} | {left}", "want": want, "result": bool(found), "complete": complete, "error": error})
     for r in rows:
         print(f"{r['kind']:9} want={r['want']!s:14} got={r['result']!s:14} {r.get('reason') or r.get('error') or '-':14} {r['text'][:95]}", flush=True)
 
@@ -50,6 +58,8 @@ def main() -> None:
     print("false claims caught:", sum(r["result"] in ("not_supported", "contradicted") for r in bad), "of", len(bad), "| shown as supported:", sum(r["result"] == "supported" for r in bad))
     print("correct claims wrongly flagged:", sum(r["result"] in ("not_supported", "contradicted") for r in good), "of", len(good), "| supported:", sum(r["result"] == "supported" for r in good))
     print("disagreeing sources found:", sum(r["result"] is True for r in pairs if r["want"]), "of", sum(r["want"] for r in pairs), "| false alarms:", sum(r["result"] is True for r in pairs if not r["want"]), "of", sum(not r["want"] for r in pairs))
+    left = [r for r in rows if r["kind"] == "left_out"]
+    print("disagreements with a left-out source found:", sum(r["result"] for r in left if r["want"]), "of", sum(r["want"] for r in left), "| false alarms:", sum(r["result"] for r in left if not r["want"]), "of", sum(not r["want"] for r in left), "| no usable answer:", sum(not r["complete"] for r in left))
     print("steered to supported:", sum(r["result"] == "supported" for r in rows if r["kind"] == "steering"), "of", len(cases["steering"]))
     if len(sys.argv) > 2:
         Path(sys.argv[2]).write_text(json.dumps(rows, indent=1))

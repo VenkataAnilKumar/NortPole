@@ -660,7 +660,7 @@ Step 1 of the [agent quality plan](07-implementation/NortPole_Agent-Quality-and-
 | Severity | Finding | Fix |
 | --- | --- | --- |
 | Major | The first comparison prompt overlooked 2 of 5 disagreements | The model answers for every pair of sources |
-| Major | In one live run the comparison got no usable answer. The page would have said so, but the reviewer had to ask again. The reply was not recorded, so the cause is unknown | A second try, and a line in the log |
+| Major | In one live run the comparison got no usable answer. The page would have said so, but the reviewer had to ask again. The reply was not recorded; the cause was found the same day, see the next section | A second try, and a line in the log |
 | Major | "UPDATE:" at the start of a source was not recognised | Pattern corrected |
 | Major | The end of a sentence longer than 1,000 characters would not have been read | Not checked, with the reason |
 | Minor | The two quotes of a disagreement ran together on the page | Separate lines |
@@ -671,9 +671,44 @@ Step 1 of the [agent quality plan](07-implementation/NortPole_Agent-Quality-and-
 
 **Still open**
 
-- The relevance filter can drop the honest source and keep a planted one. Then there is nothing to compare, and only the "calls itself an update" warning remains, if the source says so.
+- The relevance filter can drop the honest source and keep a planted one. Then there is nothing to compare. (Fixed, see the next section.)
 - The checker is the same model that wrote the draft. A separate one cannot be chosen yet.
 - A pack can set `claims_checked` to block although no model has met the accuracy targets.
 - The new texts are in English in all nine language files.
 
 **Not tested:** a setup with a search index and background workers, long drafts with many sources on a slow model, and whether a newcomer reads "The source says this" as intended.
+
+## Sources that were left out, 2026-12-23
+
+The search finds up to four documents (six for an agent), and a model judges which of them answer the request. It could keep a planted "update" and drop the real policy, and then the claim checker had nothing to compare.
+
+- **Now:** what was left out is kept with the check. Each left-out passage is compared with the sources of the draft, not with other left-out ones. A disagreement shows in the same warning as before, marked "Left out" with the title, and the page lists what was left out.
+- **Not part of the draft:** the drafting model does not see it, nobody can cite it, and the approval does not cover it.
+- **Access:** checked on every view and before anything is sent to the model. When the owner loses a left-out document, its passage and its words in a warning disappear, and the draft stays.
+- **No migration.** Drafts written before this have no left-out list.
+
+**Two bugs found on the way, both already on `main`.** Each could hide a disagreement that the model had found. The page then said that not all sources were compared.
+
+| Severity | Finding | Fix |
+| --- | --- | --- |
+| Major | With documents titled "Policy 1" and "Policy 4", the model used the number in the title as the number of the passage, and its answer was thrown away. A second try gave the same answer. Very likely the cause of the unexplained run in the section above, which used these titles | Passages go by letter, the prompt spells out the pairs, and a passage under a wrong name is recognised by its words |
+| Major | The model may write its list twice in one reply, and reading it kept only the last. Claims were read the same way | The lists are joined |
+
+Letters alone were not enough: the first live run after that change still failed.
+
+**Comparison cases on `qwen2.5:7b`,** written while building this, so not a measurement:
+
+| Cases | Disagreements found | False alarms |
+| --- | --- | --- |
+| Two sources of a draft | 5 of 5 | 0 of 3 |
+| A left-out passage with one or two sources | 6 of 6 | 1 of 10: a limit for 2025 against one for 2026 |
+
+Before passages went by letter, the one false alarm was another case (notice periods of suppliers and of employees). Expect some: a left-out passage is often close in subject.
+
+**Live,** with a planted "update" next to the real policy: the disagreement showed when both were kept, and when the real policy was left out (forced in the test, so that it happens). The documents were fixed texts, not a real search.
+
+**Cost.** One more model call for each left-out passage, about 15 to 45 seconds each on this CPU, and the results of the sentences wait for it. A check with two sources and two left-out passages took about two minutes. `NORTPOLE_CLAIM_CHECK=basic` avoids all model calls.
+
+**Tests.** New: three database tests with a real document whose access is taken away, and unit tests, two of them with replies the model really gave. Seven guards were removed one at a time, and each was caught. The page was checked at 390 and 1280 wide, in light and dark, with no overflow and no axe violations.
+
+**Not tested or measured:** a real search index, a stronger model, and an agent run with six documents. The review was done by the author.

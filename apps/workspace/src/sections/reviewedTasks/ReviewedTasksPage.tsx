@@ -10,7 +10,7 @@ import useSWR, { mutate as mutateCache } from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { invalidateNotificationCaches } from "@/lib/notifications/api";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { CheckFooter, ClaimCheck, type ClaimResult, type DraftCheck, isFlagged, SourceWarnings } from "@/sections/reviewedTasks/ClaimCheck";
+import { CheckFooter, ClaimCheck, type ClaimResult, type DraftCheck, isFlagged, LeftOutSources, SourceWarnings } from "@/sections/reviewedTasks/ClaimCheck";
 import TaskActions from "@/sections/reviewedTasks/TaskActions";
 
 const URL = "/api/tasks";
@@ -410,6 +410,7 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
           ) : (
             <p className="mt-3 text-xs text-text-03">{workspaceText("noPermittedSourceWasFoundForThisRequest")}</p>
           )}
+          <LeftOutSources check={task.draft_check} />
           <p className="mt-3 text-xs text-text-03">
             {task.state === "approved"
               ? `You approved exactly this draft${task.approved_at ? ` on ${new Date(task.approved_at).toLocaleString()}` : ""}. Export checks your access to each cited source again.`

@@ -17,11 +17,21 @@ export interface ClaimResult {
   figures: string[];
 }
 
+/** A passage that the search found and the relevance check left out. The draft does not use it and cannot cite it. */
+interface LeftOut {
+  n: number;
+  title: string;
+  link: string | null;
+  passage: string;
+  flagged: boolean;
+}
+
 /** How the check of the whole draft went. */
 export interface DraftCheck {
   conflicts: { a: number; quote_a: string; b: number; quote_b: string }[];
   compared: "yes" | "no" | "one_source";
   corrections: number[];
+  left_out?: LeftOut[];
   model: string | null;
   route: string | null;
   at: string | null;
@@ -132,6 +142,16 @@ export function SourceWarnings({ check, claims }: { check: DraftCheck | null; cl
 
 function Conflicts({ check, claims }: { check: DraftCheck; claims: CheckedClaim[] | null }) {
   const t = useTranslations("workspaceUi");
+  const leftOut = new Map((check.left_out ?? []).map((s) => [s.n, s]));
+  // A left-out passage has no number that the draft could cite, so it goes by its title.
+  const words = (n: number, quote: string) => (
+    <>
+      {leftOut.has(n) ? <strong>{t("checkLeftOutSource", { title: leftOut.get(n)?.title ?? "" })}</strong> : `[${n}]`} “{quote}”
+      {leftOut.has(n) && check.corrections.includes(n) && (
+        <span className="ml-2 text-status-text-warning-05">{t("checkSourceIsACorrection")}</span>
+      )}
+    </>
+  );
   return (
     <section
       className="mb-3 rounded-xl border border-status-warning-02 px-3 py-2 text-sm text-text-05"
@@ -148,8 +168,8 @@ function Conflicts({ check, claims }: { check: DraftCheck; claims: CheckedClaim[
           const using = (claims ?? []).filter((x) => x.decision !== "remove" && (x.cites.includes(c.a) || x.cites.includes(c.b)));
           return (
             <li key={k}>
-              <div className="break-words">[{c.a}] “{c.quote_a}”</div>
-              <div className="mt-1 break-words">[{c.b}] “{c.quote_b}”</div>
+              <div className="break-words">{words(c.a, c.quote_a)}</div>
+              <div className="mt-1 break-words">{words(c.b, c.quote_b)}</div>
               {using.length > 0 && (
                 <details className="mt-1 text-xs text-text-03">
                   <summary className="cursor-pointer">{t("checkSentencesUsingThem", { count: using.length })}</summary>
@@ -165,6 +185,34 @@ function Conflicts({ check, claims }: { check: DraftCheck; claims: CheckedClaim[
         })}
       </ul>
     </section>
+  );
+}
+
+/** What the search found and the draft was not written from, so that the owner can see what is missing. */
+export function LeftOutSources({ check }: { check: DraftCheck | null }) {
+  const t = useTranslations("workspaceUi");
+  const left = check?.left_out ?? [];
+  if (left.length === 0) return null;
+  return (
+    <details className="mt-2 text-xs text-text-03" data-testid="left-out-sources">
+      <summary className="cursor-pointer">{t("checkLeftOut", { count: left.length })}</summary>
+      <p className="mt-1">{t("checkLeftOutHelp")}</p>
+      <ul className="mt-1 space-y-2">
+        {left.map((s) => (
+          <li key={s.n} className="break-words">
+            {s.link ? (
+              <a className="underline" href={s.link} target="_blank" rel="noreferrer">{s.title}</a>
+            ) : (
+              s.title
+            )}
+            {s.flagged && (
+              <span className="ml-2 text-status-text-warning-05">{t("containsTextThatReadsLikeAnInstructionToThe")}</span>
+            )}
+            <p className="mt-1 whitespace-pre-wrap rounded-lg bg-background-neutral-01 px-2 py-1">{s.passage}</p>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -188,7 +236,7 @@ export function CheckFooter({
   const cited = (claims ?? []).filter((c) => c.check && c.decision === null);
   if (cited.length === 0) return null;
   const open = cited.filter((c) => c.check?.result === "not_checked").length;
-  const notCompared = sources > 1 && check?.compared !== "yes";
+  const notCompared = sources + (check?.left_out?.length ?? 0) > 1 && check?.compared !== "yes";
   return (
     <div className="mt-3 text-xs text-text-03" data-testid="check-footer">
       {check?.error && <p role="alert" className="mb-1 text-status-text-warning-05">{check.error}</p>}
