@@ -71,7 +71,8 @@ class NortPoleTask(Base):
     draft_claims: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)
     # What the claim checker found: see `work/tasks/checking.py`. Holds words from the sources, so it is hidden with the draft.
     draft_check: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
-    # Current draft version and the history: [{"v", "by": "model"|"owner", "text", "hash", "at"}].
+    # Current draft version and the history: [{"v", "by": "model"|"owner"|"repair"|"restored", "text", "hash", "at"}]. A repair adds
+    # "changes" and "asked" (by the owner, or automatic), a restored one "restored" (the version it brought back).
     draft_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     draft_versions: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)
     approved_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)

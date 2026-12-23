@@ -125,6 +125,12 @@ After a run, each sentence that cites a source is compared with it, and the sour
 
 It adds one model call for the sources, one for each source that was found but left out as not relevant, and at least one for every four sentences. `NORTPOLE_CLAIM_CHECK_TIMEOUT_S` (default 180) is the limit for each call; raise it for a slow model server.
 
+## Rewriting sentences of a draft
+
+The owner of a draft can send sentences back. The model rewrites only those, from the sources of that run, or removes one that no source covers; the new sentences are then checked. It is a job like the check, and one model call for every four sentences plus the check of the new ones. If it fails or is stopped, the draft stays as it was. A workflow pack can also ask for up to two automatic rounds before the owner sees the draft (`auto_repair` in a template; off by default).
+
+Set `NORTPOLE_DRAFT_REPAIR=false` to switch both off. They are also off when `NORTPOLE_CLAIM_CHECK=off`, because nothing would look at the new sentences.
+
 ## Use a model server on the same machine
 
 The API container can reach a model server on the host as `http://host.docker.internal:<port>` (the compose file maps that name). In the admin console add an OpenAI-compatible provider with that base URL, set a default model, and mark the route local under Route policy. The server must listen on an address the container network can reach (for Ollama, `OLLAMA_HOST=0.0.0.0:11434`).

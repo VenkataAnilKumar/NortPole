@@ -11,6 +11,7 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import { invalidateNotificationCaches } from "@/lib/notifications/api";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { CheckFooter, ClaimCheck, type ClaimResult, type DraftCheck, isFlagged, LeftOutSources, SourceWarnings } from "@/sections/reviewedTasks/ClaimCheck";
+import { Changes, type DraftVersion, RepairBar, RepairResult, VERSION_BY } from "@/sections/reviewedTasks/DraftRepair";
 import TaskActions from "@/sections/reviewedTasks/TaskActions";
 
 const URL = "/api/tasks";
@@ -36,7 +37,8 @@ interface Task {
   run_step: string | null;
   draft_hash: string | null;
   draft_version: number | null;
-  draft_versions: { v: number; by: "model" | "owner"; text: string; at: string }[] | null;
+  draft_versions: DraftVersion[] | null;
+  can_repair: boolean;
   withheld: boolean;
   withheld_message: string | null;
   rule_results?: { kind: string; severity: "block" | "warn"; message: string; passed: boolean; detail: string }[];
@@ -61,16 +63,18 @@ const STATE_LABEL: Record<State, string> = {
   superseded: "Replaced by a newer scheduled run",
 };
 // What the server is doing on a task. No step means that it waits for a free runner.
-const STEP_TEXT: Record<string, "runDraftingThePlan" | "runFindingSources" | "runWritingTheDraft" | "runCheckingTheDraft"> = {
+const STEP_TEXT: Record<string, "runDraftingThePlan" | "runFindingSources" | "runWritingTheDraft" | "runCheckingTheDraft" | "runRewritingSentences"> = {
   planning: "runDraftingThePlan",
   searching: "runFindingSources",
   drafting: "runWritingTheDraft",
   checking: "runCheckingTheDraft",
+  repairing: "runRewritingSentences",
 };
 const isWorking = (state?: State) => state === "planning" || state === "running" || state === "reworking";
 const LEAVE_TEXT = { planning: "planContinuesIfYouLeave", running: "runContinuesIfYouLeave", reworking: "checkContinuesIfYouLeave" } as const;
 const RUN_POLL_MS = 2000;
 const LIST_POLL_MS = 15000;
+const MAX_REPAIR = 20;
 const ROUTE_LABEL: Record<string, string> = { local: "Local", private: "Private", cloud: "Cloud" };
 
 const card = "rounded-2xl border border-border-01 bg-background-neutral-00 p-5 shadow-sm";
@@ -80,6 +84,8 @@ const secondary = "min-h-11 rounded-xl border border-border-02 px-4 text-sm font
 
 type TaskRequest =
   | { title: string; request: string; desired_output: string; version?: number }
+  | { version: number; claims: number[]; note: string }
+  | { version: number; draft_version: number }
   | { version: number; note?: string; draft_hash?: string | null; decision?: "keep" | "remove"; reason?: string };
 
 async function call(path: string, method: string, body: TaskRequest): Promise<Task> {
@@ -160,6 +166,9 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
   const [error, setError] = useState<string | null>(null);
 
   const [editingDraft, setEditingDraft] = useState(false);
+  // The sentences to send back, while the owner is choosing them. This panel is made anew for each version of a task, so
+  // the numbers can never belong to another version of the draft.
+  const [choosing, setChoosing] = useState<Set<number> | null>(null);
   const [draftText, setDraftText] = useState(task.draft_text ?? "");
   const latestBy = task.draft_versions?.[task.draft_versions.length - 1]?.by ?? "model";
   const openClaims = (task.draft_claims ?? []).filter((c) => c.status === "unsupported" && c.decision === null).length;
@@ -204,6 +213,11 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
     } finally {
       setBusy(null);
     }
+  };
+
+  const restore = async (v: number) => {
+    setChoosing(null);
+    await act("restore", "/draft/restore", { version: task.version, draft_version: v });
   };
 
   return (
@@ -266,13 +280,22 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
         <section className="mt-5 border-t border-border-01 pt-4" aria-labelledby="draft-h" data-testid="task-draft">
           <h3 id="draft-h" className="mb-2 text-sm font-semibold text-text-05">{workspaceText("draft")}<span className="ml-2 font-normal text-text-03" data-testid="draft-version">
               version {task.draft_version ?? 1}
-              {latestBy === "owner"
-                ? " · edited by you"
+              {latestBy && latestBy !== "model"
+                ? ` · ${workspaceText(VERSION_BY[latestBy], { version: task.draft_versions?.at(-1)?.restored ?? 0 })}`
                 : task.draft_route
                   ? ` · written on the ${ROUTE_LABEL[task.draft_route] ?? task.draft_route} route`
                   : ""}
             </span>
           </h3>
+          {!editingDraft && (
+            <RepairResult
+              request={task.draft_check?.repair}
+              versions={task.draft_versions}
+              canRestore={task.state === "draft_ready"}
+              busy={!!busy}
+              onRestore={restore}
+            />
+          )}
           {!editingDraft && <SourceWarnings check={task.draft_check} claims={task.draft_claims} />}
           {editingDraft ? (
             <ResponsiveLayout display="flex" className="flex-col gap-2">
@@ -326,16 +349,33 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
                 const removed = c.decision === "remove";
                 // The bullet or number before the sentence, which is stored apart from its text.
                 const marker = c.sep?.split("\n").pop()?.trim();
-                const needsDecision = c.status === "unsupported" && c.decision === null && task.state === "draft_ready";
+                const needsDecision = !choosing && c.status === "unsupported" && c.decision === null && task.state === "draft_ready";
                 return (
                   <li
                     key={c.i}
                     className={`rounded-xl border px-3 py-2 text-sm ${c.status === "unsupported" || (isFlagged(c.check) && c.decision === null) ? "border-status-warning-02" : "border-border-01"}`}
                   >
-                    <span className={removed ? "text-text-03 line-through" : "text-text-05"}>{marker ? `${marker} ${c.text}` : c.text}</span>
+                    {choosing && !removed && c.status !== "notice" ? (
+                      <label className="flex cursor-pointer items-start gap-2 text-text-05">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 h-5 w-5 shrink-0"
+                          checked={choosing.has(c.i)}
+                          disabled={!!busy}
+                          onChange={() => {
+                            const next = new Set(choosing);
+                            if (!next.delete(c.i)) next.add(c.i);
+                            setChoosing(next);
+                          }}
+                        />
+                        <span className="min-w-0 break-words">{marker ? `${marker} ${c.text}` : c.text}</span>
+                      </label>
+                    ) : (
+                      <span className={removed ? "text-text-03 line-through" : "text-text-05"}>{marker ? `${marker} ${c.text}` : c.text}</span>
+                    )}
                     <ClaimCheck
                       claim={c}
-                      canDecide={task.state === "draft_ready" && (checkRequired || isFlagged(c.check))}
+                      canDecide={!choosing && task.state === "draft_ready" && (checkRequired || isFlagged(c.check))}
                       busy={!!busy}
                       onDecide={(decision, reason) => act(`${decision}-${c.i}`, `/claims/${c.i}`, { version: task.version, decision, reason })}
                     />
@@ -371,7 +411,19 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
           ) : (
             <p className="whitespace-pre-wrap text-sm text-text-05">{task.draft_text}</p>
           )}
-          {!editingDraft && (
+          {choosing && (
+            <RepairBar
+              count={choosing.size}
+              max={MAX_REPAIR}
+              busy={!!busy}
+              onCancel={() => setChoosing(null)}
+              onSend={async (note) => {
+                await act("repair", "/repair", { version: task.version, claims: [...choosing], note });
+                setChoosing(null);
+              }}
+            />
+          )}
+          {!editingDraft && !choosing && (
             <CheckFooter
               check={task.draft_check}
               claims={task.draft_claims}
@@ -416,7 +468,15 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
               ? `You approved exactly this draft${task.approved_at ? ` on ${new Date(task.approved_at).toLocaleString()}` : ""}. Export checks your access to each cited source again.`
               : "Only sources you can open were used. Approving covers exactly this draft; a new run needs a new approval."}
           </p>
-          {task.state === "draft_ready" && !editingDraft && !task.withheld && (
+          {task.can_repair && !editingDraft && !choosing && !task.withheld && (
+            <ActionButton
+              type="button"
+              className={`${secondary} mr-2 mt-3`}
+              disabled={!!busy}
+              onClick={() => setChoosing(new Set((task.draft_claims ?? []).filter((c) => c.decision === null && (c.status === "unsupported" || isFlagged(c.check))).slice(0, MAX_REPAIR).map((c) => c.i)))}
+            >{workspaceText("repairStart")}</ActionButton>
+          )}
+          {task.state === "draft_ready" && !editingDraft && !choosing && !task.withheld && (
             <ActionButton
               type="button"
               className={`${secondary} mt-3`}
@@ -433,9 +493,18 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
               <ol className="mt-2 space-y-2">
                 {task.draft_versions.slice(0, -1).reverse().map((v) => (
                   <li key={v.v} className="rounded-lg border border-border-01 px-3 py-2">
-                    <div className="font-medium text-text-05">{workspaceText("version_2da600")}{" "}{v.v} · {v.by === "owner" ? "edited by you" : "written by the model"} · {new Date(v.at).toLocaleString()}
+                    <div className="font-medium text-text-05">{workspaceText("version_2da600")}{" "}{v.v} · {workspaceText(VERSION_BY[v.by], { version: v.restored ?? 0 })} · {new Date(v.at).toLocaleString()}
                     </div>
                     <p className="mt-1 whitespace-pre-wrap">{v.text}</p>
+                    {v.changes && <Changes changes={v.changes} />}
+                    {task.state === "draft_ready" && !task.withheld && !editingDraft && (
+                      <div><ActionButton
+                        type="button"
+                        className="mt-2 min-h-9 rounded-lg border border-border-02 px-3 text-xs font-semibold text-text-05 disabled:opacity-50"
+                        disabled={!!busy}
+                        onClick={() => restore(v.v)}
+                      >{workspaceText("versionRestore", { version: v.v })}</ActionButton></div>
+                    )}
                   </li>
                 ))}
               </ol>
@@ -455,7 +524,7 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
       )}
       {error && <p role="alert" className="mt-3 text-sm text-status-text-error-05">{error}</p>}
 
-      {!editing && (
+      {!editing && !choosing && (
         <ResponsiveLayout display="flex" className="mt-4 flex-wrap gap-2">
           {task.state === "draft" && (
             <>

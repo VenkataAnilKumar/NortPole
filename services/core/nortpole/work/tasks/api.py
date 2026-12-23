@@ -8,10 +8,11 @@ overwrite newer edits.
 from __future__ import annotations
 
 import datetime
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
@@ -24,7 +25,7 @@ from nortpole.db.notification import create_notification
 from nortpole.error_handling.error_codes import NortPoleErrorCode
 from nortpole.error_handling.exceptions import NortPoleError
 from nortpole.governance.route_policy.audit import record_audit
-from nortpole.work.tasks import checker, checking
+from nortpole.work.tasks import checker, checking, repair
 from nortpole.work.tasks.models import NortPoleTask
 from nortpole.work.tasks.claims import (
     KEEP,
@@ -77,6 +78,8 @@ class TaskView(BaseModel):
     draft_check: dict | None = None
     draft_version: int | None = None
     draft_versions: list[dict] | None = None
+    # Whether sentences can be sent back to be rewritten: an administrator can turn that off, and it needs a source.
+    can_repair: bool = False
     approved_hash: str | None = None
     approved_at: datetime.datetime | None = None
     exported_at: datetime.datetime | None = None
@@ -182,6 +185,7 @@ def _view(t: NortPoleTask) -> TaskView:
     else:
         data["draft_claims"] = claims = checking.with_results(t.draft_claims, t.draft_sources, t.draft_check)
         data["draft_check"] = checking.public(_open_check(t))
+        data["can_repair"] = t.state == TaskState.DRAFT_READY.value and bool(t.draft_sources) and repair.enabled()
         if t.review_rules and t.state in (TaskState.DRAFT_READY.value, TaskState.APPROVED.value):
             from nortpole.work.packs.review_rules import evaluate
 
@@ -708,8 +712,75 @@ def stop_draft_check(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> TaskView:
-    """Stop checking and go on with the draft. Results found so far stay; the rest is not checked."""
-    return _view(_move(db_session, task_id, user, body.version, TaskAction.CHECK_STOP, run_step=None))
+    """Stop checking and go on with the draft. Results found so far stay; the rest is not checked. Sentences that were sent
+    back stay as they were."""
+    values: dict[str, Any] = {}
+    record = _own(db_session, task_id, user).draft_check
+    if repair.waiting(record):
+        values["draft_check"] = {**(record or {}), "repair": {"status": "stopped"}}
+    return _view(_move(db_session, task_id, user, body.version, TaskAction.CHECK_STOP, run_step=None, **values))
+
+
+class RepairRequest(BaseModel):
+    version: int
+    claims: list[int] = Field(min_length=1, max_length=repair.MAX_SENTENCES)
+    # What the owner wants, in their words. It reaches the model as a wish, below the rules about sources.
+    note: str = Field(default="", max_length=repair.MAX_NOTE)
+
+
+@router.post("/{task_id}/repair")
+def repair_draft(
+    task_id: UUID, body: RepairRequest,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> TaskView:
+    """Send sentences back to be rewritten from the sources of this run. Returns at once. In the background only these
+    sentences are replaced or marked as removed, the new ones are checked, and the result is saved as a new version. If it
+    fails or is stopped, the draft stays as it is."""
+    from nortpole.work import run_queue
+
+    task = _own(db_session, task_id, user)
+    _refuse_if_withheld(task)
+    if not repair.enabled():
+        raise NortPoleError(NortPoleErrorCode.CONFLICT, "An administrator turned off rewriting sentences.")
+    if not task.draft_sources:
+        raise NortPoleError(NortPoleErrorCode.CONFLICT, "This draft has no source to rewrite a sentence from.")
+    can = {c["i"] for c in (task.draft_claims or []) if repair.can_repair(c)}
+    # An outdated page names other sentences: that is refused below, as a change since it was opened.
+    if task.version == body.version and not set(body.claims) <= can:
+        raise NortPoleError(NortPoleErrorCode.INVALID_INPUT, "Choose sentences that are still in the draft.")
+    record = {**checking.repeat(task.draft_check),
+              "repair": {"status": "waiting", "claims": sorted(set(body.claims)), "note": " ".join(body.note.split())}}
+    task = _move(db_session, task_id, user, body.version, TaskAction.CHECK, run_step=None, run_heartbeat_at=None, draft_check=record)
+    run_queue.wake()
+    return _view(task)
+
+
+class Restore(BaseModel):
+    version: int
+    draft_version: int
+
+
+@router.post("/{task_id}/draft/restore")
+def restore_draft_version(
+    task_id: UUID, body: Restore,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> TaskView:
+    """Go back to an earlier version of the draft. It becomes a new version, so nothing is lost and a new approval is needed."""
+    task = _own(db_session, task_id, user)
+    _refuse_if_withheld(task)
+    if TaskState(task.state) is not TaskState.DRAFT_READY:
+        raise NortPoleError(NortPoleErrorCode.CONFLICT, "Only a draft that is ready can be changed.")
+    old = next((x for x in (task.draft_versions or []) if x["v"] == body.draft_version), None)
+    if old is None:
+        raise NortPoleError(NortPoleErrorCode.NOT_FOUND, "There is no such version of this draft.")
+    # Only what the owner kept is carried over: a sentence that comes back is back, whoever removed it.
+    kept = [c for c in (task.draft_claims or []) if c.get("decision") == KEEP]
+    claims = carry_decisions(split_claims(old["text"]), kept)
+    if visible_text(claims) == task.draft_text:
+        raise NortPoleError(NortPoleErrorCode.CONFLICT, "The draft already reads like this version.")
+    return _save_version(db_session, task_id, user, body.version, new_version(task, claims, "restored", restored=body.draft_version))
 
 
 MAX_DRAFT = 20000
@@ -752,20 +823,38 @@ def edit_ready_draft(
             "These citations do not match a source of this run: " + ", ".join(f"[{n}]" for n in bad),
         )
     claims = carry_decisions(split_claims(body.text), task.draft_claims)
+    return _save_version(db_session, task_id, user, body.version, new_version(task, claims, "owner", text=body.text))
+
+
+def new_version(task: NortPoleTask, claims: list[dict], by: str, *, text: str | None = None, **about: Any) -> dict[str, Any]:
+    """The values that make `claims` the next version of the draft. The fingerprint changes, so no earlier approval covers it.
+
+    Without `text`, the version it replaces is first added to the history as it stands, if the owner's decisions changed it
+    since it was saved. So the owner can go back to exactly what was there."""
+    sources = [dict(x) for x in (task.draft_sources or [])]
     _mark_cited(sources, claims)
     text_now = visible_text(claims)
     fp = draft_fingerprint(text_now, sources, claims)
-    new_v = (task.draft_version or 1) + 1
-    history = list(task.draft_versions or []) + [
-        {"v": new_v, "by": "owner", "text": body.text, "hash": fp,
-         "at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
-    ]
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    history, v = list(task.draft_versions or []), task.draft_version or 1
+    if text is None and (not history or history[-1]["text"] != task.draft_text):
+        v += 1
+        history.append({"v": v, "by": "owner", "text": task.draft_text, "hash": task.draft_hash, "at": now})
+    history.append({"v": v + 1, "by": by, "text": text_now if text is None else text, "hash": fp, "at": now, **about})
+    return {"draft_text": text_now, "draft_claims": claims, "draft_sources": sources, "draft_hash": fp,
+            "draft_version": v + 1, "draft_versions": history}
+
+
+def _save_version(db_session: Session, task_id: UUID, user: User, version: int, values: dict[str, Any]) -> TaskView:
+    """Save a version that the owner made. How an earlier rewrite ended is no longer about this text."""
+    record = _own(db_session, task_id, user).draft_check
+    if record and record.get("repair"):
+        values = {**values, "draft_check": {**record, "repair": None}}
     result = db_session.execute(
         update(NortPoleTask)
         .where(NortPoleTask.id == task_id, NortPoleTask.owner_id == user.id,
-               NortPoleTask.state == TaskState.DRAFT_READY.value, NortPoleTask.version == body.version)
-        .values(draft_text=text_now, draft_claims=claims, draft_sources=sources, draft_hash=fp,
-                draft_version=new_v, draft_versions=history, version=NortPoleTask.version + 1, updated_at=func.now())
+               NortPoleTask.state == TaskState.DRAFT_READY.value, NortPoleTask.version == version)
+        .values(**values, version=NortPoleTask.version + 1, updated_at=func.now())
         .execution_options(synchronize_session=False)
     )
     if result.rowcount != 1:

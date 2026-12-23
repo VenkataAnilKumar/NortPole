@@ -1,6 +1,6 @@
 # NortPole — agent quality and catalog plan
 
-Status: **Steps 0 and 1 built, not independently reviewed; the rest is proposed** · Written: 2026-12-22 · Reviewed against the code and corrected: 2026-12-23 (section 16)
+Status: **Steps 0, 1 and 2 built, not independently reviewed; the rest is proposed** · Written: 2026-12-22 · Reviewed against the code and corrected: 2026-12-23 (section 16)
 
 **Goal.** A reviewer can trust a draft faster, because each claim was checked against its source, and a teammate can find, copy, build and share a good agent without losing the controls NortPole already has.
 
@@ -304,6 +304,29 @@ Names in the code: `work/tasks/figures.py` (numbers and dates), `checker.py` (pr
 
 Check that a repaired draft can never carry an old approval, and that the owner always sees what changed.
 
+### Built 2026-12-23
+
+The requirements and design were reviewed against the code before building, by their author. What changed:
+
+| Severity | Finding | Decision |
+| --- | --- | --- |
+| Blocker | A check and a repair would both be jobs in the state `reworking`, so a repair could have been run as a check, or a stopped one started again later | One job does both. The owner's request is stored with the check, and it is closed when the repair ends, fails or is stopped |
+| Major | Saving the new draft before its check would have left unchecked sentences behind after a crash (S2-4, S2-6) | The new sentences are checked first; the draft, its check and its history are saved in one step |
+| Major | Going back to "the version before" would have lost the sentences the owner had removed since, because a decision makes no version | The draft as it stands is added to the history before a repair or a restore replaces it |
+| Major | Restoring an old text would have brought back a "remove" decision that belonged to later text | Only "keep" decisions on unchanged sentences are carried over |
+| Major | A replacement can look like a heading, which needs no source, or break a table | Refused, like one that cites a source the run did not have, is empty or unchanged, or is three times as long |
+| Minor | The draft's fingerprint in the request adds nothing: the task's version already changes with every change | Only the version is sent |
+| Minor | "No improvement" was not defined | An automatic round is kept only if fewer sentences are left that nothing confirms and nobody decided on |
+
+Names in the code: `work/tasks/repair.py` (prompt, batches, what a round may touch), `claims.py` (`split_replacement`, `put_in_place`), `execution.py` (`CheckRuns`), and `DraftRepair.tsx` on the page. A pack template sets `auto_repair` to 1 or 2.
+
+**Not built or not done yet**
+
+- **A person reading 20 repaired drafts**, and any measure of usefulness. The model can satisfy the checker with a weaker sentence, or remove one it could have corrected.
+- **A run on a stronger model.** Only the local 7B model was used.
+- **Pack evaluation does not include automatic rounds.** It tests the draft as first written.
+- **The pack pages do not say** that a workflow rewrites sentences before the owner sees the draft. The draft itself does.
+
 ## 8. Step 3 — Copy an agent
 
 ### Requirements
@@ -527,7 +550,7 @@ Tick a phase only when its review has passed and its fixes are done.
 | 7 Company marketplace | [ ] | [ ] | [ ] | [ ] | [ ] |
 | 8 Agent teams | [ ] | [ ] | [ ] | [ ] | [ ] |
 
-Steps 0 and 1 are built (2026-12-23, [REVIEW](../REVIEW.md)), but only their author has reviewed them, and the accuracy of step 1 is not measured. Steps 0 to 2 were checked against the code once, by the author (section 16). That does not count as the independent review section 2 asks for, so nothing is ticked.
+Steps 0, 1 and 2 are built (2026-12-23, [REVIEW](../REVIEW.md)), but only their author has reviewed them, and neither the accuracy of step 1 nor the quality of the sentences step 2 writes has been measured. Steps 0 to 2 were checked against the code once, by the author (section 16). That does not count as the independent review section 2 asks for, so nothing is ticked.
 
 ## 15. Decisions for the owner
 

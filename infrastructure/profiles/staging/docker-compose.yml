@@ -52,6 +52,7 @@ services:
       NORTPOLE_RUN_THREADS: ${NORTPOLE_RUN_THREADS:-2}   # task runs, claim checks and pack evaluations at once, beside one plan; 0 turns all of them off
       NORTPOLE_CLAIM_CHECK: ${NORTPOLE_CLAIM_CHECK:-full}   # full; basic (only what code can check, no model call); off
       NORTPOLE_CLAIM_CHECK_TIMEOUT_S: ${NORTPOLE_CLAIM_CHECK_TIMEOUT_S:-180}   # for one model call of the check
+      NORTPOLE_DRAFT_REPAIR: ${NORTPOLE_DRAFT_REPAIR:-true}   # false: nobody can send sentences back to be rewritten
       WEB_DOMAIN: ${WEB_DOMAIN:-http://localhost:3000}   # the address people use; OAuth sign-in returns to it
       AUTH_TYPE: basic
       DISABLE_VECTOR_DB: "true"

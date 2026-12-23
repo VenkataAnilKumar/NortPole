@@ -296,6 +296,13 @@
           "default": null,
           "title": "Agent"
         },
+        "auto_repair": {
+          "default": 0,
+          "maximum": 2,
+          "minimum": 0,
+          "title": "Auto Repair",
+          "type": "integer"
+        },
         "desired_output": {
           "default": "",
           "maxLength": 2000,

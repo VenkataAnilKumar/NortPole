@@ -3194,6 +3194,35 @@
         "title": "QuietHours",
         "type": "object"
       },
+      "RepairRequest": {
+        "properties": {
+          "claims": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Claims",
+            "type": "array"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "claims"
+        ],
+        "title": "RepairRequest",
+        "type": "object"
+      },
       "RequestView": {
         "properties": {
           "created_at": {
@@ -3277,6 +3306,24 @@
           "manage_at"
         ],
         "title": "RequestView",
+        "type": "object"
+      },
+      "Restore": {
+        "properties": {
+          "draft_version": {
+            "title": "Draft Version",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "draft_version"
+        ],
+        "title": "Restore",
         "type": "object"
       },
       "RetentionUpdate": {
@@ -4771,6 +4818,11 @@
               }
             ],
             "title": "Approved Hash"
+          },
+          "can_repair": {
+            "default": false,
+            "title": "Can Repair",
+            "type": "boolean"
           },
           "created_at": {
             "format": "date-time",
@@ -12211,7 +12263,7 @@
     },
     "/tasks/{task_id}/check/stop": {
       "post": {
-        "description": "Stop checking and go on with the draft. Results found so far stay; the rest is not checked.",
+        "description": "Stop checking and go on with the draft. Results found so far stay; the rest is not checked. Sentences that were sent\nback stay as they were.",
         "operationId": "stop_draft_check",
         "parameters": [
           {
@@ -12443,6 +12495,81 @@
         "summary": "Edit Ready Draft"
       }
     },
+    "/tasks/{task_id}/draft/restore": {
+      "post": {
+        "description": "Go back to an earlier version of the draft. It becomes a new version, so nothing is lost and a new approval is needed.",
+        "operationId": "restore_draft_version",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenant_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Restore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Restore Draft Version"
+      }
+    },
     "/tasks/{task_id}/export": {
       "post": {
         "description": "Export the approved draft as Markdown, after re-checking access to every\nsource it was written from. Withheld if any is no longer open to the owner.",
@@ -12665,6 +12792,81 @@
           }
         ],
         "summary": "Revise Plan"
+      }
+    },
+    "/tasks/{task_id}/repair": {
+      "post": {
+        "description": "Send sentences back to be rewritten from the sources of this run. Returns at once. In the background only these\nsentences are replaced or marked as removed, the new ones are checked, and the result is saved as a new version. If it\nfails or is stopped, the draft stays as it is.",
+        "operationId": "repair_draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenant_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Repair Draft"
       }
     },
     "/tasks/{task_id}/run": {
