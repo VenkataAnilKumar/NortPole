@@ -7,6 +7,7 @@ Stored on the task as `draft_check`:
   corrections  numbers of the sources that call themselves an update or correction
   left_out     passages that the search found and the relevance check left out, numbered after the sources. The draft was not
                written from them and cannot cite them; they are here because one may contradict a source the draft does use
+  repair       the owner's request to rewrite sentences ("waiting"), then how it ended: see `repair.py`
   model, route, at, error, repeat
 """
 
@@ -33,12 +34,12 @@ _NOT_RUN = {"result": checker.NOT_CHECKED, "reason": "not_run", "source": None, 
 
 
 def new_record(left_out: Claims = None) -> Record:
-    return {"results": {}, "conflicts": [], "compared": "no", "corrections": [], "left_out": left_out or [], "model": None, "route": None, "at": None, "error": None, "repeat": False}
+    return {"results": {}, "conflicts": [], "compared": "no", "corrections": [], "left_out": left_out or [], "model": None, "route": None, "at": None, "error": None, "repeat": False, "repair": None}
 
 
 def repeat(record: Record | None) -> Record:
-    """The record to start from when the owner asks again: what is known stays."""
-    return {**new_record(), **(record or {}), "error": None, "repeat": True}
+    """The record to start from when the owner asks again: what is known stays. A request to rewrite that was stopped does not."""
+    return {**new_record(), **(record or {}), "error": None, "repeat": True, "repair": None}
 
 
 def left_out(record: Record | None) -> list[dict[str, Any]]:

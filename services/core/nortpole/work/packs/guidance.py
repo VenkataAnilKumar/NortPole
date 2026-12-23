@@ -30,3 +30,12 @@ def guides_for(db: Session, pack_id: str | None, version: str | None, template_i
     t = next((t for t in v.manifest.get("templates", []) if t.get("id") == template_id), None)
     by_id = {g.get("id"): g for g in v.manifest.get("guides", [])}
     return [(by_id[g]["name"], by_id[g]["body"]) for g in (t or {}).get("guides", []) if g in by_id]
+
+
+def auto_repair_for(db: Session, pack_id: str | None, version: str | None, template_id: str | None) -> int:
+    """How many automatic rounds of rewriting the template asks for, from the exact pack version a task started from."""
+    if not (pack_id and version and template_id):
+        return 0
+    v = db.scalar(select(NortPolePackVersion).where(NortPolePackVersion.pack_id == pack_id, NortPolePackVersion.version == version))
+    t = next((t for t in (v.manifest if v else {}).get("templates", []) if t.get("id") == template_id), None)
+    return int((t or {}).get("auto_repair") or 0)

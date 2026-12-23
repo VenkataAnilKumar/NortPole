@@ -26,9 +26,10 @@ from nortpole.error_handling.exceptions import NortPoleError
 from nortpole.governance.route_policy.audit import record_audit
 from nortpole.utils.audit import AuditAction, AuditOutcome
 from nortpole.utils.logger import setup_logger
+from nortpole.work.packs.guidance import auto_repair_for
 from nortpole.work.run_queue import PLAN, STALE_SECONDS, Job
-from nortpole.work.tasks.api import PLAN_CRASHED, _enforce_pack_requirements, _move, _refuse_if_withheld, write_plan
-from nortpole.work.tasks import checker, checking
+from nortpole.work.tasks.api import PLAN_CRASHED, _enforce_pack_requirements, _move, _refuse_if_withheld, new_version, write_plan
+from nortpole.work.tasks import checker, checking, repair
 from nortpole.work.tasks.claims import split_claims
 from nortpole.work.tasks.drafter import draft_answer
 from nortpole.work.tasks.evidence import Evidence, gather_evidence, gather_trigger_evidence
@@ -44,6 +45,7 @@ PLANNING = "planning"
 SEARCHING = "searching"
 DRAFTING = "drafting"
 CHECKING = "checking"
+REPAIRING = "repairing"
 INTERRUPTED = "The run was interrupted before a draft was ready. Try again."
 PLAN_INTERRUPTED = "Planning was interrupted before the plan was ready. Choose Revise, then start again."
 NOT_ALLOWED = "This did not start, because your account may no longer run tasks."
@@ -68,8 +70,8 @@ def _touch(db: Session, job: Job, state: TaskState = TaskState.RUNNING, **values
     return result.rowcount == 1  # type: ignore[attr-defined]
 
 
-def _step(db: Session, job: Job, step: str) -> None:
-    if not _touch(db, job, run_step=step):
+def _step(db: Session, job: Job, step: str, state: TaskState = TaskState.RUNNING) -> None:
+    if not _touch(db, job, state, run_step=step):
         raise _Replaced
 
 
@@ -259,8 +261,12 @@ class TaskRuns(_TaskJobs):
             _finish(db, job, user, TaskAction.DRAFT_DONE, **values)
 
 
+REPAIR_FAILED = "The rewrite stopped before it was done, so the draft is unchanged. You can send the sentences back again."
+
+
 class CheckRuns(_TaskJobs):
-    """A check that fails never takes the draft away: the task goes back to its owner, who is told what was not checked."""
+    """Work on a draft that exists: check it, and first rewrite the sentences the owner sent back. If it fails, the draft goes
+    back to its owner as it was, who is told what was not done."""
 
     name = "check"
     state = TaskState.REWORKING
@@ -281,13 +287,60 @@ class CheckRuns(_TaskJobs):
 
         # A left-out passage that the owner has lost since is dropped for good: it is neither sent nor shown again.
         known = checking.without_closed(task.draft_check, recheck_sources(db, user, checking.left_out(task.draft_check)).open_doc_ids)
-        record = checking.run(db, user, task.draft_claims, task.draft_sources, known, save)
-        _finish(db, job, user, TaskAction.CHECK_DONE, draft_check=record)
+        claims, sources, request = task.draft_claims or [], task.draft_sources or [], task.request
+        if asked := repair.waiting(known):
+            _step(db, job, REPAIRING, self.state)
+            done = repair.rewrite_for(db, user, claims, asked["claims"], sources, known, request, asked["note"])
+            if done.changed:
+                _step(db, job, CHECKING, self.state)
+                known = checking.run(db, user, done.claims, sources, known, save)
+            # Until here the request is still waiting in what is saved, so a crash cannot pass for a finished rewrite.
+            record = {**(known or {}), "repair": {"status": "done", "same": done.same}}
+        else:
+            rounds = 0 if checking.is_repeat(known) or not repair.enabled() else auto_repair_for(db, task.pack_id, task.pack_version, task.pack_template)
+            record = checking.run(db, user, claims, sources, known, save)
+            done, record = self._rounds(db, job, user, claims, sources, record, request, rounds, save)
+        values: dict[str, Any] = {}
+        if done.changed:
+            # The draft and its check are saved together, or not at all.
+            values = new_version(task, done.claims, "repair", changes=done.changes, asked=bool(asked))
+        _finish(db, job, user, TaskAction.CHECK_DONE, draft_check=record, **values)
+
+    def _rounds(self, db: Session, job: Job, user: User, claims: repair.Claims, sources: repair.Claims, record: checking.Record,
+                request: str, rounds: int, save: Callable[[checking.Record], None]) -> tuple[repair.Repaired, checking.Record]:
+        """Rewrite what the check found wrong, for a pack that asks for it. Only right after a run, when no sentence is the
+        owner's. A round that does not help is dropped and ends it, and so does one that fails: the draft is fine without."""
+        best = repair.Repaired(claims)
+        for _ in range(min(rounds, repair.MAX_ROUNDS)):
+            wrong = repair.flagged(best.claims, sources, record)
+            if not wrong:
+                break
+            try:
+                _step(db, job, REPAIRING, self.state)
+                done = repair.rewrite_for(db, user, best.claims, wrong, sources, record, request)
+                if not done.changed:
+                    break
+                _step(db, job, CHECKING, self.state)
+                checked = checking.run(db, user, done.claims, sources, record, save)
+            except _Replaced:
+                raise
+            except Exception:
+                logger.exception("an automatic rewrite failed task_id=%s", job.id)
+                db.rollback()
+                break
+            if repair.open_points(done.claims, sources, checked) >= repair.open_points(best.claims, sources, record):
+                break
+            best, record = repair.Repaired(done.claims, repair.joined(best.changes, done.changes)), checked
+        return best, record
 
     def _fail(self, db: Session, job: Job, user: User, message: str) -> None:
         db.expire_all()
         task = db.get(NortPoleTask, job.id)
-        record = {**checking.new_record(), **((task.draft_check if task is not None else None) or {}), "error": message}
+        record = {**checking.new_record(), **((task.draft_check if task is not None else None) or {})}
+        if repair.waiting(record):
+            record["repair"] = {"status": "failed", "message": REPAIR_FAILED if message in (self.interrupted, self.crashed) else message}
+        else:
+            record["error"] = message
         _finish(db, job, user, self.failed, draft_check=record)
 
 

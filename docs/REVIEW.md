@@ -712,3 +712,39 @@ Before passages went by letter, the one false alarm was another case (notice per
 **Tests.** New: three database tests with a real document whose access is taken away, and unit tests, two of them with replies the model really gave. Seven guards were removed one at a time, and each was caught. The page was checked at 390 and 1280 wide, in light and dark, with no overflow and no axe violations.
 
 **Not tested or measured:** a real search index, a stronger model, and an agent run with six documents. The review was done by the author.
+
+## Rewriting sentences of a draft, 2026-12-23
+
+Step 2 of the [agent quality and catalog plan](07-implementation/NortPole_Agent-Quality-and-Catalog-Plan.md), section 7, where the design changes are listed. The owner ticks sentences (the ones the check doubts are already ticked), adds a wish if they like, and sends them back.
+
+- **Only those sentences can change.** The model returns replacements, never the draft, and code puts them in place. One that cites a source the run did not have, looks like a heading or breaks a table is refused, and the page says how many sentences stayed as they were.
+- **No source covers it:** the sentence is marked as removed.
+- **All or nothing.** The new sentences are checked first; then the draft, its check and its history are saved in one step. A failure, a stop or a server restart leaves the draft as it was.
+- **Approval.** The fingerprint changes, so an earlier approval does not apply. A decision to keep a sentence goes with its old words only.
+- **Comparing and going back.** The page shows each change before and after. Any earlier version can be brought back; it becomes a new version. The draft as it stood, with the owner's removals, is kept first.
+- **Automatic rounds** are off. A workflow pack can ask for one or two (`auto_repair`). They touch only sentences that the check found wrong, before the owner has seen the draft, and a round that does not leave fewer open sentences is dropped.
+- **Switch:** `NORTPOLE_DRAFT_REPAIR=false`. **No migration.** The history gains fields, which older code ignores.
+
+**On `qwen2.5:7b`** (local, CPU), `scripts/repair_suite.py` put the 20 development cases of the checker into one draft and sent the 11 wrong ones back. One run, and the cases were written with the checker, so this is not a measurement:
+
+| Result | Sentences |
+| --- | --- |
+| Rewritten, and the check found the new one in its source | 5 |
+| Rewritten, not checked (no usable answer) | 1 |
+| Removed | 5 |
+| Other sentences changed | 0 of 9 |
+
+- All six new sentences agree with the passages. **One removal went too far:** "Receipts handed in late are always refused" was removed, although the source says what happens to late ones.
+- Rewriting took 101 seconds and checking the new sentences 63.
+- **On the page,** the model twice answered "Everyone gets a bonus" with a sentence about receipts in broken JSON. It was refused, and the sentence stayed for the owner to decide.
+
+**Tests.** 18 database tests and the unit tests cover failure, stop, restart, lost access, a refused route, two changes at the same time, restore and the automatic rounds. Sixteen guards were removed one at a time; fourteen were caught, and the other two now have a test. The page was used in a browser on the local model from editing to going back, and checked at 390 and 1280 wide, in light and dark: no overflow, no axe violations. Four tests in `tests/nortpole_integration` that need a search index fail in this sandbox; they fail the same way on `main`.
+
+**Known gaps**
+
+- A new sentence can repeat what another one in the draft already says.
+- When a task changed in another tab, the page reloads it, and the message that says so disappears at once. That is older than this change and affects every action on the page.
+- Pack evaluation tests the draft before automatic rounds, and the pack pages do not say that a workflow uses them.
+- The new texts are in English in all nine language files.
+
+**Not tested or measured:** whether the new sentences are more useful (a person should read at least 20 repaired drafts), a stronger model, an automatic round on a real model, and a setup with a search index. The review was done by the author.

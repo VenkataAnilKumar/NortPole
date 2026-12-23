@@ -5,6 +5,7 @@ import { ActionButton, NativeInput } from "@opal/components";
 import { SvgAlertTriangle, SvgCheck, SvgCircle, SvgX } from "@opal/icons";
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
+import type { RepairRequest } from "@/sections/reviewedTasks/DraftRepair";
 
 type Result = "supported" | "not_supported" | "contradicted" | "not_checked";
 
@@ -36,6 +37,7 @@ export interface DraftCheck {
   route: string | null;
   at: string | null;
   error: string | null;
+  repair?: RepairRequest | null;
 }
 
 interface CheckedClaim {

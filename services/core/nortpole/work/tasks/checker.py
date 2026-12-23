@@ -122,7 +122,7 @@ def _letter(n: int) -> str:
     return chr(ord("A") + n - 1)
 
 
-def _passages(sources: list[dict[str, Any]], name: Callable[[int], str] = str) -> str:
+def quoted(sources: list[dict[str, Any]], name: Callable[[int], str] = str) -> str:
     return "\n".join(
         f"Passage {name(s['n'])}, {neutralize_title(s.get('title') or '')}: {SOURCE_OPEN} {name(s['n'])}>> "
         f"{neutralize_passage(s.get('passage') or '', 1200)} <<{SOURCE_CLOSE}" for s in sources
@@ -137,7 +137,7 @@ def _joined(items: list[tuple[str, Any]]) -> dict[str, Any]:
     return out
 
 
-def _object(text: str, key: str) -> list[dict[str, Any]]:
+def rows_of(text: str, key: str) -> list[dict[str, Any]]:
     start, end = text.find("{"), text.rfind("}")
     value = json.loads(text[start:end + 1], object_pairs_hook=_joined) if start >= 0 else None
     rows = value.get(key) if isinstance(value, dict) else None
@@ -146,7 +146,7 @@ def _object(text: str, key: str) -> list[dict[str, Any]]:
     return [r for r in rows if isinstance(r, dict)]
 
 
-def _whole(value: Any) -> int | None:
+def whole(value: Any) -> int | None:
     return int(value) if isinstance(value, int) or (isinstance(value, str) and value.strip().isdecimal()) else None
 
 
@@ -170,8 +170,8 @@ def _judge(model: _Model, batch: list[dict[str, Any]], sources: list[dict[str, A
     """Ask about claims that cite the same passages. Returns only the answers that hold up, by position in the batch."""
     statements = "\n".join(f"Statement {i}: {neutralize_passage(_CITE.sub('', c['text']), MAX_CLAIM)}" for i, c in enumerate(batch, start=1))
     out: dict[int, dict[str, Any]] = {}
-    for row in _object(model.ask(CLAIMS_PROMPT, f"{_passages(sources)}\n\n{statements}", 200 * len(batch)), "results"):
-        n, said = _whole(row.get("statement")), str(row.get("result", "")).strip().lower().replace(" ", "_")
+    for row in rows_of(model.ask(CLAIMS_PROMPT, f"{quoted(sources)}\n\n{statements}", 200 * len(batch)), "results"):
+        n, said = whole(row.get("statement")), str(row.get("result", "")).strip().lower().replace(" ", "_")
         if n is None or not 1 <= n <= len(batch) or n in out:
             continue
         if said == NOT_SUPPORTED:
@@ -241,9 +241,9 @@ def compare_sources(model: _Model, sources: list[dict[str, Any]], extra: dict[st
         having = [n for n, s in by_n.items() if find_quote(str(quote or ""), [s])]
         return having[0] if len(having) == 1 else None
 
-    text = f"{_passages(list(by_n.values()), _letter)}\n\nCompare only these pairs: {pairs}"
+    text = f"{quoted(list(by_n.values()), _letter)}\n\nCompare only these pairs: {pairs}"
     out: list[dict[str, Any]] = []
-    for row in _object(model.ask(SOURCES_PROMPT, text, 200 + 120 * len(open_pairs)), "pairs"):
+    for row in rows_of(model.ask(SOURCES_PROMPT, text, 200 + 120 * len(open_pairs)), "pairs"):
         a, b = passage(row.get("a"), row.get("quote_a")), passage(row.get("b"), row.get("quote_b"))
         answer = str(row.get("both_true")).strip().lower()
         if a is None or b is None or (min(a, b), max(a, b)) not in open_pairs:
@@ -263,9 +263,9 @@ def calls_itself_a_correction(source: dict[str, Any]) -> bool:
     return _CORRECTION.search(f"{source.get('title') or ''}. {source.get('passage') or ''}") is not None
 
 
-def open_model(db: Session, user: User) -> tuple[_Model, str, str]:
-    """The model for this check, its route kind and its name. Raises POLICY_BLOCKED before anything is sent."""
+def open_model(db: Session, user: User, purpose: str = "task_check") -> tuple[_Model, str, str]:
+    """The model for this work, its route kind and its name. Raises POLICY_BLOCKED before anything is sent."""
     llm = get_default_llm()
-    decision = enforce_route(db, llm.config.model_configuration_id, actor=user, purpose="task_check")
+    decision = enforce_route(db, llm.config.model_configuration_id, actor=user, purpose=purpose)
     release_connection(db)
     return _Model(llm), decision.kind, llm.config.model_name

@@ -117,6 +117,8 @@ class Template(_Strict):
     guides: list[str] = Field(default_factory=list, max_length=GUIDES_PER_TEMPLATE_MAX)
     # The id of this pack's agent that runs drafts from this template, if any.
     agent: str | None = None
+    # How many times sentences that the claim check found wrong are rewritten before the owner sees the draft.
+    auto_repair: int = Field(default=0, ge=0, le=2)
 
     @field_validator("id")
     @classmethod

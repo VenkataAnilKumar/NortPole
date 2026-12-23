@@ -146,3 +146,45 @@ def carry_decisions(new: list[dict[str, Any]], old: list[dict[str, Any]] | None)
 
 def unknown_citations(text: str, valid: set[int]) -> list[int]:
     return sorted({int(n) for n in _CITE.findall(text)} - valid)
+
+
+MAX_PARTS = 3  # sentences that one rewritten sentence may become
+
+
+def split_replacement(text: str, old: str, valid: set[int]) -> list[dict[str, Any]] | None:
+    """A model's new wording for the sentence `old`, as claims. None when it cannot stand in its place: it is empty, unchanged,
+    much longer, cites a source the run did not have, or would turn into a heading or break a table."""
+    text = " ".join(text.split())
+    if old.startswith("|"):
+        if not (text.startswith("|") and text.endswith("|") and text.count("|") == old.count("|")):
+            return None
+    else:
+        if marker := _MARKER.match(text):
+            text = text[marker.end():]  # the bullet or number is kept apart from the sentence
+        if text and _ends(old) and not _ends(text):
+            text += "."  # or it would run into the next sentence
+    if not text or text == old or text.startswith("#") or len(text) > max(400, 3 * len(old)) or unknown_citations(text, valid):
+        return None
+    parts = split_claims(text)
+    if len(parts) > MAX_PARTS or any(p["status"] not in ("supported", "unsupported") for p in parts):
+        return None
+    return parts if old.startswith("|") or not text.startswith("|") else None
+
+
+def _ends(text: str) -> bool:
+    return any(m.end() == len(text) for m in _END.finditer(text + " ")) or text.endswith((".", "!", "?", "…", "。", "！", "？"))
+
+
+def put_in_place(claims: list[dict[str, Any]], new: dict[int, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """The claims with some replaced, by index; an empty replacement marks the claim as removed. Every other claim, its layout
+    and its decision stay as they are. A replaced sentence has no decision yet."""
+    out: list[dict[str, Any]] = []
+    for c in claims:
+        parts = new.get(c["i"])
+        if parts is None:
+            out.append(dict(c))
+        elif not parts:
+            out.append({**{k: v for k, v in c.items() if k != "reason"}, "decision": REMOVE})
+        else:
+            out += [{**parts[0], "sep": c.get("sep", " ")}, *parts[1:]]
+    return [{**c, "i": i} for i, c in enumerate(out)]
