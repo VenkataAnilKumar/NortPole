@@ -715,6 +715,11 @@
             "title": "Decision",
             "type": "string"
           },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -4732,6 +4737,7 @@
           "plan_accepted",
           "plan_failed",
           "running",
+          "reworking",
           "draft_ready",
           "run_failed",
           "approved",
@@ -4774,6 +4780,18 @@
           "desired_output": {
             "title": "Desired Output",
             "type": "string"
+          },
+          "draft_check": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Check"
           },
           "draft_claims": {
             "anyOf": [
@@ -12116,9 +12134,159 @@
         "summary": "Cancel Task"
       }
     },
+    "/tasks/{task_id}/check": {
+      "post": {
+        "description": "Check the sentences that have no result yet: edited ones, and those an earlier check did not get to. Returns\nat once; the check runs in the background and the draft goes back to its owner, whatever the outcome.",
+        "operationId": "check_draft_claims",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenant_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionOnly"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Check Draft Claims"
+      }
+    },
+    "/tasks/{task_id}/check/stop": {
+      "post": {
+        "description": "Stop checking and go on with the draft. Results found so far stay; the rest is not checked.",
+        "operationId": "stop_draft_check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenant_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionOnly"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Stop Draft Check"
+      }
+    },
     "/tasks/{task_id}/claims/{claim_index}": {
       "post": {
-        "description": "Keep an unsupported claim (it is labelled unsupported in the export) or\nremove it from the draft. Either way the draft's fingerprint changes.",
+        "description": "Keep or remove a claim that has no source, or that the check did not confirm.\nKept ones are labelled in the export; one that cites a source is kept only with a\nwritten reason. Either way the draft's fingerprint changes.",
         "operationId": "decide_claim",
         "parameters": [
           {

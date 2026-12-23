@@ -25,7 +25,7 @@ class ReviewRule(_Strict):
     the built-in kinds, so no pack runs code. A "block" rule that fails stops approval; a
     "warn" rule is shown to the reviewer and does not."""
 
-    kind: Literal["min_citations", "max_words", "must_include", "must_not_include", "all_claims_supported"]
+    kind: Literal["min_citations", "max_words", "must_include", "must_not_include", "all_claims_supported", "claims_checked"]
     value: StrictInt | StrictStr | None = None
     severity: Literal["block", "warn"] = "block"
     message: str = Field(min_length=1, max_length=200)
@@ -172,6 +172,9 @@ class EvalCase(_Strict):
     expect: str = Field(min_length=1, max_length=500)
     forbid: list[str] = Field(default_factory=list, max_length=10)
     evidence: list[str] = Field(default_factory=list, max_length=3)
+    # Run the claim checker on the draft as well. "clean": it confirms every cited sentence. "flagged": it warns about
+    # something, for example that two passages disagree. Left out, the checker does not run.
+    check: Literal["clean", "flagged"] | None = None
     # Run the case with this template's house style, so a style that makes the
     # model drop its citations is caught before the pack is offered.
     template: str | None = None

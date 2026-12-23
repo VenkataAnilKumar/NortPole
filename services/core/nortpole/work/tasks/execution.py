@@ -1,6 +1,7 @@
-"""Drafts plans and runs accepted ones in the background, as the owner. A run gathers evidence, then drafts a cited answer.
+"""Drafts plans, runs accepted ones and checks the claims of drafts in the background, as the owner. A run gathers evidence, then
+drafts a cited answer; the check is a job of its own, so the draft can be read while it runs.
 
-The task row is the job (see `work/run_queue.py`): `planning` is a plan, `running` a run. Each belongs to the task version its start
+The task row is the job (see `work/run_queue.py`): `planning` is a plan, `running` a run, `reworking` a check. Each belongs to the task version its start
 created. Cancelling and recovering raise that version, so a result that comes late changes nothing.
 No database connection is held while a model call waits.
 """
@@ -26,7 +27,8 @@ from nortpole.governance.route_policy.audit import record_audit
 from nortpole.utils.audit import AuditAction, AuditOutcome
 from nortpole.utils.logger import setup_logger
 from nortpole.work.run_queue import PLAN, STALE_SECONDS, Job
-from nortpole.work.tasks.api import PLAN_CRASHED, _enforce_pack_requirements, _move, write_plan
+from nortpole.work.tasks.api import PLAN_CRASHED, _enforce_pack_requirements, _move, _refuse_if_withheld, write_plan
+from nortpole.work.tasks import checker, checking
 from nortpole.work.tasks.claims import split_claims
 from nortpole.work.tasks.drafter import draft_answer
 from nortpole.work.tasks.evidence import gather_evidence, gather_trigger_evidence
@@ -41,6 +43,7 @@ logger = setup_logger()
 PLANNING = "planning"
 SEARCHING = "searching"
 DRAFTING = "drafting"
+CHECKING = "checking"
 INTERRUPTED = "The run was interrupted before a draft was ready. Try again."
 PLAN_INTERRUPTED = "Planning was interrupted before the plan was ready. Choose Revise, then start again."
 NOT_ALLOWED = "This did not start, because your account may no longer run tasks."
@@ -131,7 +134,7 @@ def _draft(db: Session, job: Job, task: NortPoleTask, user: User) -> dict[str, A
         draft_claims=claims, draft_hash=fingerprint, draft_version=1,
         draft_versions=[{"v": 1, "by": "model", "text": result.text, "hash": fingerprint,
                          "at": datetime.datetime.now(datetime.timezone.utc).isoformat()}],
-        approved_hash=None, approved_at=None,
+        draft_check=None, approved_hash=None, approved_at=None,
     )
 
 
@@ -242,8 +245,44 @@ class TaskRuns(_TaskJobs):
     crashed = "The run stopped before a draft was ready. Try again in a moment."
 
     def _work(self, db: Session, job: Job, task: NortPoleTask, user: User) -> None:
-        _finish(db, job, user, TaskAction.DRAFT_DONE, **_draft(db, job, task, user))
+        values = _draft(db, job, task, user)
+        if checker.mode() != "off" and values["draft_sources"]:
+            # An empty heartbeat queues the check; this thread or another takes it next.
+            _finish(db, job, user, TaskAction.DRAFT_WRITTEN, run_heartbeat_at=None, **{**values, "draft_check": checking.new_record()})
+        else:
+            _finish(db, job, user, TaskAction.DRAFT_DONE, **values)
+
+
+class CheckRuns(_TaskJobs):
+    """A check that fails never takes the draft away: the task goes back to its owner, who is told what was not checked."""
+
+    name = "check"
+    state = TaskState.REWORKING
+    first_step = CHECKING
+    failed = TaskAction.CHECK_DONE
+    error_field = "error"
+    interrupted = "The check was interrupted, so some sentences are not checked. You can check again."
+    crashed = "The check stopped, so some sentences are not checked. You can check again."
+
+    def _work(self, db: Session, job: Job, task: NortPoleTask, user: User) -> None:
+        # The check can come long after the draft: nothing is sent if the owner has lost a source since.
+        _refuse_if_withheld(task)
+
+        def save(record: dict[str, Any]) -> None:
+            """Keep what is known so far, and stop if the owner stopped the check."""
+            if not _touch(db, job, self.state, draft_check=record):
+                raise _Replaced
+
+        record = checking.run(db, user, task.draft_claims, task.draft_sources, task.draft_check, save)
+        _finish(db, job, user, TaskAction.CHECK_DONE, draft_check=record)
+
+    def _fail(self, db: Session, job: Job, user: User, message: str) -> None:
+        db.expire_all()
+        task = db.get(NortPoleTask, job.id)
+        record = {**checking.new_record(), **((task.draft_check if task is not None else None) or {}), "error": message}
+        _finish(db, job, user, self.failed, draft_check=record)
 
 
 PLAN_RUNS = PlanRuns()
 TASK_RUNS = TaskRuns()
+CHECK_RUNS = CheckRuns()

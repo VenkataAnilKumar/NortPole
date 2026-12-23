@@ -23,15 +23,15 @@ from nortpole.db.models import User
 def draft_fingerprint(
     text: str, sources: list[dict[str, Any]] | None, claims: list[dict[str, Any]] | None = None
 ) -> str:
-    body = json.dumps(
-        {
-            "text": text,
-            "sources": [[s.get("n"), s.get("doc_id")] for s in (sources or [])],
-            "decisions": [[c["i"], c.get("decision")] for c in (claims or [])],
-        },
-        sort_keys=True,
-        separators=(",", ":"),
-    )
+    parts: dict[str, Any] = {
+        "text": text,
+        "sources": [[s.get("n"), s.get("doc_id")] for s in (sources or [])],
+        "decisions": [[c["i"], c.get("decision")] for c in (claims or [])],
+    }
+    # Only when there is one, so approvals given before reasons existed still match.
+    if reasons := [[c["i"], c["reason"]] for c in (claims or []) if c.get("reason")]:
+        parts["reasons"] = reasons
+    body = json.dumps(parts, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 

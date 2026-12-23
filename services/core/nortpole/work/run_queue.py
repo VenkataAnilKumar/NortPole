@@ -1,4 +1,4 @@
-"""Runs long work outside the web request: plans, task runs and pack evaluations.
+"""Runs long work outside the web request: plans, task runs, claim checks and pack evaluations.
 
 The saved row is the job, so nothing can be lost between a click and its run, and one
 mechanism serves every setup, with or without background workers. Each API process
@@ -71,9 +71,10 @@ def threads_configured() -> int:
 
 def _kinds() -> list[JobKind]:
     from nortpole.work.packs.evaluation_runs import EVALUATION_RUNS
-    from nortpole.work.tasks.execution import PLAN_RUNS, TASK_RUNS
+    from nortpole.work.tasks.execution import CHECK_RUNS, PLAN_RUNS, TASK_RUNS
 
-    return [PLAN_RUNS, TASK_RUNS, EVALUATION_RUNS]
+    # Checks before new runs: their draft is already on the owner's screen.
+    return [PLAN_RUNS, CHECK_RUNS, TASK_RUNS, EVALUATION_RUNS]
 
 
 def _plan_kinds() -> list[JobKind]:

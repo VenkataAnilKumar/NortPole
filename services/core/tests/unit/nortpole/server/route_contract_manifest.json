@@ -693,6 +693,8 @@
   "POST /tasks/{task_id}/actions": "basic",
   "POST /tasks/{task_id}/approve": "basic",
   "POST /tasks/{task_id}/cancel": "basic",
+  "POST /tasks/{task_id}/check": "basic",
+  "POST /tasks/{task_id}/check/stop": "basic",
   "POST /tasks/{task_id}/claims/{claim_index}": "basic",
   "POST /tasks/{task_id}/export": "basic",
   "POST /tasks/{task_id}/plan/accept": "basic",

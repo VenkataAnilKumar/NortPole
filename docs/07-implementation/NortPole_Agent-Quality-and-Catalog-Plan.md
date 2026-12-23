@@ -1,6 +1,6 @@
 # NortPole — agent quality and catalog plan
 
-Status: **Proposed, nothing built yet** · Written: 2026-12-22 · Reviewed against the code and corrected: 2026-12-23 (section 16)
+Status: **Steps 0 and 1 built, not independently reviewed; the rest is proposed** · Written: 2026-12-22 · Reviewed against the code and corrected: 2026-12-23 (section 16)
 
 **Goal.** A reviewer can trust a draft faster, because each claim was checked against its source, and a teammate can find, copy, build and share a good agent without losing the controls NortPole already has.
 
@@ -87,7 +87,7 @@ Read from the code on 2026-12-22, `main` at `da893e3`.
 
 | Finding | Where | Used by |
 | --- | --- | --- |
-| A claim is "supported" when the sentence contains any citation number | `work/tasks/claims.py` | Step 1 |
+| **Built 2026-12-23 (step 1).** A claim is "supported" when the sentence contains any citation number. The stored status still means this; the check result stands beside it | `work/tasks/claims.py` | Step 1 |
 | **Fixed 2026-12-23.** A run is one synchronous request. If the server stops during it, the task stays `running`: no transition out of that state is available to the owner, and no recovery job was found | `work/tasks/api.py`, `work/tasks/states.py` | Step 0 |
 | **Bug B1, fixed 2026-12-23.** When an owner loses access to a cited source, the draft is hidden only in the states `draft_ready` and `approved`. Press "Edit", or cancel, and the API returns the hidden draft and the source passages again. Passages of sources the draft did not cite are never rechecked | `_withheld_count` in `work/tasks/api.py` | Step 0 |
 | **Bug B2, fixed 2026-12-23.** Claims are split only at a full stop, question mark or exclamation mark. Bullets without one are joined into a single claim, so one citation marks the whole list "supported". Editing a draft or deciding on a claim also joins paragraphs together | `split_claims`, `visible_text` in `work/tasks/claims.py` | Step 0 |
@@ -234,6 +234,29 @@ flowchart LR
 ### Review
 
 Security review of the prompt and quote test. Check the wording with someone who has not seen the feature: do they read "Supported" as "the source says this" and not "this is true"?
+
+### Built 2026-12-23
+
+The requirements and design were reviewed against the code before building, by their author. What changed:
+
+| Severity | Finding | Decision |
+| --- | --- | --- |
+| Major | Checking inside the run would have kept the draft from its owner until the check ended (S1-11), and a crash would have lost the draft | The check is a job of its own. It takes the task over once the draft is saved, and gives it back whatever happens |
+| Major | If the route policy blocks the model, the design lost the checks that need no model | They still run, and the reason is shown |
+| Major | A draft that relies only on a planted "update" shows no disagreement, because nothing is left to compare it with | A warning above the draft when a sentence cites a source that calls itself an update or correction |
+| Major | A sentence of more than 1,000 characters would have reached the model cut short | It is Not checked, and the page says why |
+| Major | Asked to list disagreements, a small model overlooks some | It answers for every pair of sources, and a pair without an answer shows as not compared |
+| Minor | Stopping would have thrown away the results so far | They are saved before each model call |
+| Minor | "Supported" can be read as "true" | The page says "The source says this" |
+
+Names in the code: `work/tasks/figures.py` (numbers and dates), `checker.py` (prompts, quote test, batches), `checking.py` (what is stored and shown). A pack evaluation case can set `check` to `clean` or `flagged`.
+
+**Not built or not done yet**
+
+- **The labelled test set and the measurement.** `scripts/checker_suite.py` measures a file of cases; the 31 development cases next to it were written with the prompt, so they prove nothing about accuracy. Until a model has met the targets, no pack should use `claims_checked` with `block`. Nothing in the code enforces that.
+- **A separate model for checking.** The check uses the default model. A pack's requirements are tested against the default model only, so a second choice needs its own test there first.
+- **Sources the relevance filter dropped.** They are not compared. In a live run the filter dropped the honest policy and kept the planted "update". Comparing dropped passages too would show the disagreement.
+- **The wording test** with someone who has not seen the feature.
 
 ## 7. Step 2 — Repair loop
 
@@ -502,7 +525,7 @@ Tick a phase only when its review has passed and its fixes are done.
 | 7 Company marketplace | [ ] | [ ] | [ ] | [ ] | [ ] |
 | 8 Agent teams | [ ] | [ ] | [ ] | [ ] | [ ] |
 
-Step 0 is built and tested (2026-12-23, [REVIEW](../REVIEW.md)), but only its author has reviewed it. Steps 0 to 2 were checked against the code once, by the author (section 16). That does not count as the independent review section 2 asks for, so nothing is ticked.
+Steps 0 and 1 are built (2026-12-23, [REVIEW](../REVIEW.md)), but only their author has reviewed them, and the accuracy of step 1 is not measured. Steps 0 to 2 were checked against the code once, by the author (section 16). That does not count as the independent review section 2 asks for, so nothing is ticked.
 
 ## 15. Decisions for the owner
 

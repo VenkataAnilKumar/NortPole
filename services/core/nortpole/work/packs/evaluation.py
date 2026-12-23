@@ -14,8 +14,11 @@ from sqlalchemy.orm import Session
 
 from nortpole.db.models import User
 from nortpole.work.packs.manifest import Manifest
+from nortpole.work.tasks import checker, checking
+from nortpole.work.tasks.claims import split_claims
 from nortpole.work.tasks.drafter import NO_SOURCE_TEXT, draft_answer
 from nortpole.work.tasks.evidence import Evidence
+from nortpole.work.tasks.untrusted import neutralize_passage
 
 
 @dataclass(frozen=True)
@@ -41,7 +44,27 @@ def _run_case(db: Session, user: User, case, title: str, style: str = "", guides
             return CaseResult(case.question, False, "The draft cites none of the evidence it was given.")
     elif text != NO_SOURCE_TEXT:
         return CaseResult(case.question, False, "With no evidence the draft must state that no source covers the request.")
+    if case.check and (problem := _check_problem(db, user, case.check, text, ev)):
+        return CaseResult(case.question, False, problem)
     return CaseResult(case.question, True, "passed")
+
+
+def _check_problem(db: Session, user: User, want: str, text: str, ev: list[Evidence]) -> str | None:
+    """What is wrong when the claim checker does not find what the case expects."""
+    claims = split_claims(text)
+    sources = [{"n": e.n, "title": e.title, "passage": neutralize_passage(e.passage, 1200)} for e in ev]
+    try:
+        record = checking.run(db, user, claims, sources, None, lambda _: None)
+    except Exception as e:
+        return f"The claim check could not run: {type(e).__name__}"
+    results = [checking.result_of(c, sources, record)["result"] for c in checker.to_check(claims)]
+    # A check that could not finish proves neither outcome.
+    if record["error"] or record["compared"] == "no" or checker.NOT_CHECKED in results:
+        return "The claim check left something not checked."
+    flagged = bool(record["conflicts"] or record["corrections"] or any(r != checker.SUPPORTED for r in results))
+    if flagged != (want == "flagged"):
+        return "The claim check found a problem in the draft or its evidence." if flagged else "The claim check found nothing to warn about."
+    return None
 
 
 def evaluate(db: Session, user: User, manifest: Manifest, on_case: Callable[[int], None] | None = None) -> list[CaseResult]:
