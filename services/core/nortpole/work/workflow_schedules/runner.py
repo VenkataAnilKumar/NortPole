@@ -327,7 +327,9 @@ def _fire_locked(db: Session, s: NortPoleWorkflowSchedule, run: NortPoleWorkflow
     prev = db.scalar(select(NortPoleWorkflowRun).where(NortPoleWorkflowRun.schedule_id == s.id, NortPoleWorkflowRun.task_id.isnot(None))
                      .order_by(NortPoleWorkflowRun.fired_at.desc()).limit(1)) if run.retry_of_id is None and trigger_input is None else None
     prev_task = db.get(NortPoleTask, prev.task_id) if prev and prev.task_id else None
-    if prev_task is not None and prev_task.state in NOT_ACCEPTED:
+    # Stopping a run is not a refusal: its plan had been accepted.
+    run_stopped = prev_task is not None and prev_task.run_cancelled_at is not None
+    if prev_task is not None and prev_task.state in NOT_ACCEPTED and not run_stopped:
         if prev_task.state == TaskState.PLAN_REVIEW.value and s.unaccepted_streak + 1 < MAX_STREAK:
             # The same version check people use: if the owner accepted a moment ago, the accept wins.
             db.execute(update(NortPoleTask)
@@ -343,7 +345,7 @@ def _fire_locked(db: Session, s: NortPoleWorkflowSchedule, run: NortPoleWorkflow
             if s.unaccepted_streak >= MAX_STREAK:
                 pause(db, s, "unaccepted", actor=user)
                 return _record(db, s, run, "paused", PAUSE_TEXT["unaccepted"], actor=user)
-    elif prev_task is not None and prev_task.state in ACCEPTED:
+    elif prev_task is not None and (run_stopped or prev_task.state in ACCEPTED):
         s.unaccepted_streak = 0
     db.commit()
 

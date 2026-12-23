@@ -9,7 +9,7 @@ class TaskState(str, Enum):
     PLAN_REVIEW = "plan_review"  # the owner reviews the proposed plan
     PLAN_ACCEPTED = "plan_accepted"  # the owner accepted; the run comes next
     PLAN_FAILED = "plan_failed"  # no plan could be made; can be edited and restarted
-    RUNNING = "running"  # gathering evidence and drafting
+    RUNNING = "running"  # waiting for a free runner, then gathering evidence and drafting
     DRAFT_READY = "draft_ready"  # a cited draft waits for the owner
     RUN_FAILED = "run_failed"  # the run stopped; can be retried
     APPROVED = "approved"  # the owner approved one exact draft; export is separate
@@ -46,6 +46,7 @@ ALLOWED: dict[tuple[TaskState, TaskAction], TaskState] = {
     (TaskState.PLAN_ACCEPTED, TaskAction.CANCEL): TaskState.CANCELLED,
     (TaskState.RUNNING, TaskAction.DRAFT_DONE): TaskState.DRAFT_READY,
     (TaskState.RUNNING, TaskAction.RUN_FAILED): TaskState.RUN_FAILED,
+    (TaskState.RUNNING, TaskAction.CANCEL): TaskState.CANCELLED,
     (TaskState.RUN_FAILED, TaskAction.RUN): TaskState.RUNNING,
     (TaskState.RUN_FAILED, TaskAction.CANCEL): TaskState.CANCELLED,
     (TaskState.DRAFT_READY, TaskAction.CANCEL): TaskState.CANCELLED,

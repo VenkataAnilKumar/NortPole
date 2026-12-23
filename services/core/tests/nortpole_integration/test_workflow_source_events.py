@@ -16,10 +16,12 @@ from nortpole.db.models import (
 )
 from nortpole.error_handling.exceptions import NortPoleError
 from nortpole.work.tasks import api as tasks_api
+from nortpole.work.tasks import execution
 from nortpole.work.tasks.drafter import DraftResult
 from nortpole.work.tasks.models import NortPoleTask
 from nortpole.work.workflow_schedules import api, controls, runner, source_events
 from nortpole.work.workflow_schedules.models import KnowledgeChange, NortPoleWorkflowRun
+from tests.nortpole_integration._runs import run_to_end
 from tests.nortpole_integration.test_group_access import _doc, _source
 from tests.nortpole_integration.test_tasks_flow import _up
 from tests.nortpole_integration.test_workflow_schedules import PLAN, world  # noqa: F401
@@ -126,8 +128,8 @@ def test_knowledge_changes_are_opt_in_once_per_revision_and_checked_as_owner(con
         approved = tasks_api.accept_plan(task.id, tasks_api.VersionOnly(version=task.version), user=owner, db_session=db)
         doc.content_hash = "changed-after-approval"
         db.commit()
-        with patch.object(tasks_api, "draft_answer") as drafter:
-            result = tasks_api.run_task(task.id, tasks_api.VersionOnly(version=approved.version), user=owner, db_session=db)
+        with patch.object(execution, "draft_answer") as drafter:
+            result = run_to_end(db, owner, approved)
         drafter.assert_not_called()
         assert result.state == "run_failed" and "triggering document changed" in result.run_error
 
@@ -158,12 +160,10 @@ def test_knowledge_changes_are_opt_in_once_per_revision_and_checked_as_owner(con
         draft = DraftResult("The policy was updated. [1]", [1], 0, "local")
         with (
             patch("nortpole.document_index.factory.get_default_document_index") as get_index,
-            patch.object(tasks_api, "draft_answer", return_value=draft),
+            patch.object(execution, "draft_answer", return_value=draft),
         ):
             get_index.return_value.id_based_retrieval.return_value = [chunk]
-            completed = tasks_api.run_task(
-                next_plan.task_id, tasks_api.VersionOnly(version=approved.version), user=owner, db_session=db,
-            )
+            completed = run_to_end(db, owner, approved)
         request, filters = get_index.return_value.id_based_retrieval.call_args.args
         assert request[0].document_id == doc_id and filters.forced_document_set
         assert completed.state == "draft_ready" and completed.draft_sources[0]["doc_id"] == doc_id

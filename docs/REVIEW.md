@@ -571,3 +571,39 @@ Not checked: steps 6 to 8 in depth, the screens, the size estimates, and a live 
 **What changes for people.** Drafts with lists will ask for more decisions than before. Each line counts alone, so a sentence broken over two lines is judged as two. Drafts saved earlier keep their old claims until they are edited, so an old list can still show as one supported claim. A draft is also hidden when its owner loses a source it found but did not cite.
 
 **Not tested:** a real model's drafts with the new splitting, and document search. Not reviewed by anyone but the author.
+
+## Background runs, 2026-12-23
+
+The rest of step 0 of the [agent quality and catalog plan](07-implementation/NortPole_Agent-Quality-and-Catalog-Plan.md): S0-1 to S0-8. Pressing "Run plan" now returns at once, and the run continues when the page is closed. Pack evaluations work the same way.
+
+**How it works.** The saved task is the job. Two threads in every API process take the oldest waiting run, with or without background workers. A heartbeat every 15 seconds shows that a run is alive, and a run without one for 3 minutes is marked failed and can be tried again. The owner can cancel a run; a result that comes later is dropped. `NORTPOLE_RUN_THREADS` sets the number of threads, and 0 is the off switch. The migration `e3a7c5d91b04` can be reversed.
+
+**Found and fixed during the work** (review by the author, not independent):
+
+| Severity | Finding | Fix |
+| --- | --- | --- |
+| Major | The plan put runs in the periodic poller, which does its jobs one after another: a long run would have stopped the others | Own threads; the plan is corrected |
+| Major | Tasks left in `running` by an older version would have started by themselves after the upgrade | The migration marks them failed |
+| Major | If the default model changed during an evaluation, the result could be saved for the wrong model | Checked at the start and at the end; no result is saved |
+| Major | A click at the moment a thread went to sleep would have waited for the next look, 5 seconds later | Wake-ups are counted |
+| Minor | A screen reader would not have read the evaluation progress as a list (found by axe) | Fixed |
+
+**Tests.** 16 database tests and 13 unit tests are new, and five of the guards were removed one at a time to confirm that a test fails without each. The unit tests run in CI; the database tests do not. The database tests for tasks, packs, sends, second approval and schedules pass, with a stub in place of the model. The Knowledge trigger test noted as failing above passes when search is switched on, so its failure came from the sandbox settings.
+
+**Live, on `qwen2.5:7b`,** with four fixed passages in place of document search:
+
+- A run of 317 seconds finished (310 of them an added delay), and the open page showed the result without a reload. The model judged none of the four passages relevant, so that run ended with the "no source" notice. A simpler question gave a cited draft in 12 seconds.
+- finance-policy-review 1.6.0 was evaluated in about 5 minutes: 5 of 6, the same as on 2026-12-03.
+- Stopping the server during a run marked it failed at once. Killing it without warning left the run in `running` for 3 minutes, then it was marked failed. Both could be started again.
+- Waiting and cancelling were checked in a browser. The progress text on both pages was checked at 390 and 1280 wide, in light and dark: no overflow and no axe violations.
+
+**What changes for callers.** `POST /tasks/{id}/run` returns the task in `running`, not a finished draft, and `POST /admin/packs/{pack}/{version}/evaluate` returns before there is a result. Only the two pages in this repository called them, and both are updated.
+
+**Still open**
+
+- Drafting a plan ("Start") is still one request. If the server stops during it, the task stays in `planning` and its owner cannot move it. This was so before.
+- A cancelled run keeps its thread until the model call it is waiting for ends, at most about a minute for each call.
+- An evaluation cannot be cancelled.
+- The new texts are in English in all nine language files, like most of that section.
+
+**Not tested:** the setup with a search index and background workers, more than one API server at once outside the database tests, and a schedule falling due during a long run (they share no thread, but it was not tried).

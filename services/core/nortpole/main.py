@@ -140,6 +140,7 @@ from nortpole.server.manage.image_generation.api import (
 from nortpole.governance.route_policy.api import router as route_policy_router
 from nortpole.user_preferences.api import router as user_preferences_router
 from nortpole.knowledge.knowledge_access.group_admin import router as access_groups_router
+from nortpole.work import run_queue
 from nortpole.work.tasks.api import router as tasks_router
 from nortpole.work.actions.api import router as actions_router
 from nortpole.governance.audit_log.api import router as audit_log_router
@@ -475,11 +476,20 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
         recover_stuck_user_files(POSTGRES_DEFAULT_SCHEMA)
         start_periodic_poller(POSTGRES_DEFAULT_SCHEMA)
 
+    # Task runs and pack evaluations work in this process, with or without background workers.
+    run_queue.start()
+
     # Shutdown runs even when the app exits with an error. Each step has its
     # own try so one failure cannot skip the steps after it.
     try:
         yield
     finally:
+        try:
+            # First, so a run that cannot finish is reported before the process is killed.
+            await run_in_threadpool(run_queue.stop)
+        except Exception:
+            logger.exception("Failed to stop the run queue on shutdown")
+
         try:
             # Chat may outlive its HTTP reader and still need DB and tracing services.
             if not await run_in_threadpool(

@@ -25,8 +25,6 @@ from nortpole.error_handling.error_codes import NortPoleErrorCode
 from nortpole.error_handling.exceptions import NortPoleError
 from nortpole.governance.route_policy.audit import record_audit
 from nortpole.work.tasks.models import NortPoleTask
-from nortpole.work.tasks.drafter import draft_answer
-from nortpole.work.tasks.evidence import gather_evidence, gather_trigger_evidence
 from nortpole.work.tasks.claims import (
     KEEP,
     REMOVE,
@@ -38,8 +36,6 @@ from nortpole.work.tasks.claims import (
 )
 from nortpole.work.tasks.export import draft_fingerprint, recheck_sources, to_markdown
 from nortpole.work.tasks.planner import PlanError, PlanResult, draft_plan
-from nortpole.work.tasks.relevance import filter_relevant
-from nortpole.work.tasks.untrusted import looks_like_instructions, neutralize_passage
 from nortpole.work.tasks.states import EDITABLE, InvalidTransition, TaskAction, TaskState, next_state
 from nortpole.work.workflow_schedules.notifications import notify_scheduled_task_result
 from nortpole.utils.audit import AuditAction, AuditOutcome
@@ -70,6 +66,7 @@ class TaskView(BaseModel):
     draft_sources: list[dict] | None = None
     draft_route: str | None = None
     run_error: str | None = None
+    run_step: str | None = None  # while running: searching or drafting; empty while the run waits to start
     drafted_at: datetime.datetime | None = None
     draft_hash: str | None = None
     draft_claims: list[dict] | None = None
@@ -440,8 +437,11 @@ def cancel_task(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> TaskView:
-    task = _move(db_session, task_id, user, body.version, TaskAction.CANCEL)
-    _audit(user, AuditAction.TASK_CANCEL, task, "Cancelled a task")
+    """Cancel a task. A run in progress stops at its next step; a model call already sent may finish, but its result is dropped."""
+    running = _own(db_session, task_id, user).state == TaskState.RUNNING.value
+    task = _move(db_session, task_id, user, body.version, TaskAction.CANCEL,
+                 **({"run_step": None, "run_cancelled_at": func.now()} if running else {}))
+    _audit(user, AuditAction.TASK_CANCEL, task, "Cancelled a task run" if running else "Cancelled a task")
     return _view(task)
 
 
@@ -452,71 +452,17 @@ def run_task(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> TaskView:
-    """Run an accepted plan (or retry a failed run): gather evidence as the
-    owner, then draft a cited answer through the route policy. The move to
-    running is atomic, so the same run cannot start twice."""
-    _enforce_pack_requirements(db_session, _own(db_session, task_id, user), user)
-    task = _move(db_session, task_id, user, body.version, TaskAction.RUN, run_error=None)
-    _audit(user, AuditAction.TASK_RUN, task, "Started a task run")
-    try:
-        from nortpole.work.packs.agents import agent_for, planned_searches, run_searches
-        from nortpole.work.packs.guidance import guides_for, style_for
+    """Queue an accepted plan (or retry a failed run) and return at once, with the task `running`. The run happens in
+    the background, as the owner (`work/tasks/execution.py`); read the task again for its progress and result. The
+    move to running is atomic, so the same run cannot start twice."""
+    from nortpole.work import run_queue
 
-        agent = agent_for(db_session, task.pack_id, task.pack_version, task.pack_template)
-        if task.knowledge_trigger is not None:
-            evidence = gather_trigger_evidence(db_session, user, task.knowledge_trigger)
-            guides = guides_for(db_session, task.pack_id, task.pack_version, task.pack_template)
-        elif agent is not None:
-            # Plan-then-execute: run exactly the accepted search steps, as the owner, in code. The model is not asked
-            # what to do next; nothing it reads can add a step.
-            queries = planned_searches(task.plan, agent)
-            if not queries:
-                raise NortPoleError(NortPoleErrorCode.CONFLICT, "The accepted plan has no search the agent may run. Revise and start again.")
-            found = run_searches(db_session, user, queries)
-            evidence = filter_relevant(db_session, user, task.request, found)
-            guides = list(agent.guides) + [(f"Agent instructions ({agent.name})", agent.instructions)]
-            # Counts only: the queries come from the owner's request, so they stay out of the audit record.
-            record_audit(AuditAction.AGENT_RUN, AuditOutcome.SUCCESS, actor=user,
-                         summary=f"Agent {agent.name} ran {len(queries)} search(es) for the owner and found {len(found)} source(s)",
-                         details={"agent": agent.id, "pack": agent.pack_id, "version": agent.version, "searches": len(queries),
-                                  "sources_found": len(found), "sources_kept": len(evidence)},
-                         resource_type="task", resource_id=str(task.id))
-        else:
-            question = f"{task.title}\n{task.request}"
-            evidence = filter_relevant(db_session, user, task.request, gather_evidence(db_session, user, question))
-            guides = guides_for(db_session, task.pack_id, task.pack_version, task.pack_template)
-        style = style_for(db_session, task.pack_id, task.pack_version, task.pack_template)
-        result = draft_answer(db_session, user, task.title, task.request, task.plan or [], evidence, style, guides)
-    except NortPoleError as e:
-        return _view(_move(db_session, task_id, user, task.version, TaskAction.RUN_FAILED, run_error=e.detail))
-    except Exception:
-        logger.exception("task run failed task_id=%s", task_id)
-        return _view(_move(db_session, task_id, user, task.version, TaskAction.RUN_FAILED,
-                           run_error="The run stopped before a draft was ready. Try again in a moment."))
-    if not evidence:
-        # The fixed "no source" message is the system's notice, not a claim the owner must rule on.
-        claims = [{"i": 0, "text": result.text, "cites": [], "status": "notice", "decision": None}]
-    else:
-        claims = split_claims(result.text)
-    by_n = {e.n: e for e in evidence}
-    sources = [
-        {"n": e.n, "doc_id": e.doc_id, "title": e.title, "link": e.link, "cited": e.n in result.cited,
-         # The passage as the model saw it, so a reviewer can check a claim against it.
-         "passage": neutralize_passage(e.passage, 1200),
-         "flagged": looks_like_instructions(e.passage)}
-        for e in by_n.values()
-    ]
-    if result.removed_citations:
-        logger.info("task run removed %s citation(s) to sources not provided task_id=%s", result.removed_citations, task_id)
-    return _view(_move(db_session, task_id, user, task.version, TaskAction.DRAFT_DONE,
-                       draft_text=result.text, draft_sources=sources, draft_route=result.route_kind,
-                       drafted_at=func.now(), draft_claims=claims,
-                       draft_hash=draft_fingerprint(result.text, sources, claims),
-                       draft_version=1,
-                       draft_versions=[{"v": 1, "by": "model", "text": result.text,
-                                        "hash": draft_fingerprint(result.text, sources, claims),
-                                        "at": datetime.datetime.now(datetime.timezone.utc).isoformat()}],
-                       approved_hash=None, approved_at=None))
+    _enforce_pack_requirements(db_session, _own(db_session, task_id, user), user)
+    task = _move(db_session, task_id, user, body.version, TaskAction.RUN,
+                 run_error=None, run_step=None, run_heartbeat_at=None, run_cancelled_at=None)
+    _audit(user, AuditAction.TASK_RUN, task, "Started a task run")
+    run_queue.wake()
+    return _view(task)
 
 
 class Approve(BaseModel):

@@ -1348,6 +1348,46 @@
         "title": "EditSchedule",
         "type": "object"
       },
+      "EvalRunView": {
+        "description": "An evaluation that is waiting, running, or stopped without a result.",
+        "properties": {
+          "cases_done": {
+            "title": "Cases Done",
+            "type": "integer"
+          },
+          "cases_total": {
+            "title": "Cases Total",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "model_name": {
+            "title": "Model Name",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_name",
+          "state",
+          "cases_done",
+          "cases_total"
+        ],
+        "title": "EvalRunView",
+        "type": "object"
+      },
       "EvalView": {
         "properties": {
           "cases_passed": {
@@ -4957,6 +4997,17 @@
             ],
             "title": "Run Error"
           },
+          "run_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Step"
+          },
           "schedule_id": {
             "anyOf": [
               {
@@ -5499,6 +5550,14 @@
             "default": 0,
             "title": "Evaluation Cases",
             "type": "integer"
+          },
+          "evaluation_runs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/EvalRunView"
+            },
+            "title": "Evaluation Runs",
+            "type": "array"
           },
           "evaluations": {
             "default": [],
@@ -8438,7 +8497,7 @@
     },
     "/admin/packs/{pack_id}/{version}/evaluate": {
       "post": {
-        "description": "Run the version's evaluation cases on the model in use now and record the\nresult for that exact model. Cases carry their own evidence, so the result\ndoes not depend on what is indexed.",
+        "description": "Start the version's evaluation cases on the model in use now and return at once. The cases run in the\nbackground (`work/packs/evaluation_runs.py`) and the result is recorded for that exact model; until then an earlier\nresult stays in force. Cases carry their own evidence, so the result does not depend on what is indexed.",
         "operationId": "evaluate_version",
         "parameters": [
           {
@@ -11984,6 +12043,7 @@
     },
     "/tasks/{task_id}/cancel": {
       "post": {
+        "description": "Cancel a task. A run in progress stops at its next step; a model call already sent may finish, but its result is dropped.",
         "operationId": "cancel_task",
         "parameters": [
           {
@@ -12441,7 +12501,7 @@
     },
     "/tasks/{task_id}/run": {
       "post": {
-        "description": "Run an accepted plan (or retry a failed run): gather evidence as the\nowner, then draft a cited answer through the route policy. The move to\nrunning is atomic, so the same run cannot start twice.",
+        "description": "Queue an accepted plan (or retry a failed run) and return at once, with the task `running`. The run happens in\nthe background, as the owner (`work/tasks/execution.py`); read the task again for its progress and result. The\nmove to running is atomic, so the same run cannot start twice.",
         "operationId": "run_task",
         "parameters": [
           {

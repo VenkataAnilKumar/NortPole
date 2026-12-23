@@ -24,6 +24,7 @@ from nortpole.llm.factory import get_default_llm
 from nortpole.llm.interfaces import GenerationContext
 from nortpole.llm.models import GenerationOptions, GenerationRequest, UserMessage
 from nortpole.governance.route_policy.enforce import enforce_route
+from nortpole.work.run_queue import release_connection
 from nortpole.work.tasks.evidence import Evidence
 from nortpole.work.tasks.untrusted import neutralize_passage
 from nortpole.tracing.flows import LLMFlow
@@ -49,6 +50,7 @@ def filter_relevant(db_session: Session, user: User, question: str, evidence: li
         return evidence
     llm = get_default_llm()
     enforce_route(db_session, llm.config.model_configuration_id, actor=user, purpose="task_relevance")
+    release_connection(db_session)
     kept: list[Evidence] = []
     for e in evidence:
         prompt = f"Question: {neutralize_passage(question, 500)}\nPassage: {neutralize_passage(e.passage, 1200)}"

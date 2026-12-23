@@ -24,9 +24,12 @@ interface Version {
   digest: string;
   evaluation_cases: number;
   evaluations: { model_name: string; route_kind: string; passed: boolean; cases_passed: number; cases_total: number; failures: string[] }[];
+  evaluation_runs?: { model_name: string; state: string; cases_done: number; cases_total: number; error: string | null }[];
   guides?: { id: string; name: string; description: string; body: string; used_by: string[] }[];
   agents?: { id: string; name: string; description: string; tool_labels: string[]; max_searches: number; guides: string[]; instructions: string; used_by: string[] }[];
 }
+
+const evaluating = (v: Version) => (v.evaluation_runs ?? []).some((r) => r.state === "queued" || r.state === "running");
 
 const card = "rounded-2xl border border-border-01 bg-background-neutral-00 p-5 shadow-sm";
 const input = "min-h-11 w-full rounded-xl border border-border-02 bg-background-neutral-00 px-3 text-sm text-text-05";
@@ -58,7 +61,9 @@ async function send(url: string, method: string, body?: JsonValue): Promise<stri
 export default function PacksAdminPage() {
   const workspaceText = useWorkspaceTranslations("workspaceUi");
   const { data: signers, mutate: refreshSigners } = useSWR<Signer[]>("/api/admin/pack-signers", errorHandlingFetcher);
-  const { data: versions, mutate: refreshVersions } = useSWR<Version[]>("/api/admin/packs", errorHandlingFetcher);
+  const { data: versions, mutate: refreshVersions } = useSWR<Version[]>("/api/admin/packs", errorHandlingFetcher, {
+    refreshInterval: (rows) => (rows?.some(evaluating) ? 2000 : 0),
+  });
   const [keyId, setKeyId] = useState("");
   const [pub, setPub] = useState("");
   const [pkg, setPkg] = useState("");
@@ -183,7 +188,7 @@ export default function PacksAdminPage() {
                 </div>
                 <ResponsiveLayout display="flex" className="gap-2">
                   {v.evaluation_cases > 0 && (
-                    <ActionButton type="button" className={secondary} disabled={busy} onClick={() => run(() => send(`/api/admin/packs/${v.pack_id}/${v.version}/evaluate`, "POST"))}>{workspaceText("evaluateOnCurrentModel")}</ActionButton>
+                    <ActionButton type="button" className={secondary} disabled={busy || evaluating(v)} onClick={() => run(() => send(`/api/admin/packs/${v.pack_id}/${v.version}/evaluate`, "POST"))}>{workspaceText("evaluateOnCurrentModel")}</ActionButton>
                   )}
                   {v.active ? (
                     <ActionButton type="button" className={secondary} disabled={busy} onClick={() => run(() => send(`/api/admin/packs/${v.pack_id}/deactivate`, "POST"))}>{workspaceText("deactivate")}</ActionButton>
@@ -192,6 +197,21 @@ export default function PacksAdminPage() {
                   )}
                 </ResponsiveLayout>
               </ResponsiveLayout>
+              {(v.evaluation_runs ?? []).length > 0 && (
+                <div role="status" data-testid="evaluation-runs">
+                  <ul className="mt-2 text-xs text-text-05">
+                    {(v.evaluation_runs ?? []).map((r) => (
+                      <li key={r.model_name} className={r.state === "failed" ? "text-status-text-error-05" : ""}>
+                        {r.state === "failed"
+                          ? workspaceText("evaluationStopped", { model: r.model_name, reason: r.error ?? "" })
+                          : r.state === "running"
+                            ? workspaceText("evaluationRunning", { model: r.model_name, done: r.cases_done, total: r.cases_total })
+                            : workspaceText("evaluationWaiting", { model: r.model_name })}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {v.evaluation_cases > 0 && (
                 <ul className="mt-2 text-xs text-text-03" data-testid="evaluations">
                   {v.evaluations.length === 0 && <li>{workspaceText("notEvaluatedYetItWillNotRunUntilIt")}{" "}{v.evaluation_cases}{" "}{workspaceText("casesOnTheModelInUse")}</li>}
