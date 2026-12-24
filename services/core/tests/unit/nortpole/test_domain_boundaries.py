@@ -57,6 +57,8 @@ INHERITED_ENTRY_POINTS: dict[str, set[str]] = {
     "nortpole/server/features/persona/about.py": {
         "nortpole.governance.route_policy", "nortpole.governance.tool_catalog", "nortpole.work.packs",
     },
+    # Filling in the form sends it to a model, and suggests only tools the workspace allows.
+    "nortpole/server/features/persona/drafting.py": {"nortpole.governance.route_policy", "nortpole.governance.tool_catalog"},
     # The catalog filters by whether an agent's pack passed its evaluation.
     "nortpole/server/features/persona/catalog.py": {"nortpole.work.packs"},
     "nortpole/llm/multi_llm.py": {"nortpole.governance.redaction", "nortpole.governance.route_policy"},

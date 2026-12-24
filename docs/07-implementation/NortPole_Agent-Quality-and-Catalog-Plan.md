@@ -1,6 +1,6 @@
 # NortPole — agent quality and catalog plan
 
-Status: **Steps 0 to 5 built, not independently reviewed; the rest is proposed** · Written: 2026-12-22 · Reviewed against the code and corrected: 2026-12-23 (section 16)
+Status: **Steps 0 to 6 built, not independently reviewed; the rest is proposed** · Written: 2026-12-22 · Reviewed against the code and corrected: 2026-12-23 (section 16)
 
 **Goal.** A reviewer can trust a draft faster, because each claim was checked against its source, and a teammate can find, copy, build and share a good agent without losing the controls NortPole already has.
 
@@ -522,6 +522,28 @@ Ten example jobs on both models: how many need no correction before a successful
 
 Check that no field that affects sharing, publishing or verification can be set by the model.
 
+### Built 2026-12-24
+
+The requirements and design were reviewed against the code before building, by their author. What changed:
+
+| Severity | Finding | Decision |
+| --- | --- | --- |
+| Major | A suggested model could move the agent's chats to another kind of route, and a description gives no reason to pick one | No model is ever suggested. This part of S6-3 is not built |
+| Major | Tools of connected services can act outside NortPole, and other people write their descriptions, which the model would read | Only four built-in tools can be suggested: Web Search, Open URL, Code Interpreter and Image Generation, and only if the person and the workspace allow them |
+| Major | An agent with Knowledge on and no library searches everything its user can open. Removing the last library would do that without a word | Removing the last one turns Knowledge off |
+| Major | An editor may not see every library that is attached to an agent | A library that the person can't see is not sent to the model, not named and not removed |
+| Major | A model that rewrites the instructions can lose a rule | Each change shows the lines that go and the lines that come. It is made only after the person agrees, and can be undone. Undo keeps what the person changed since |
+| Major | Starting from the closest template would make most agents guided ones: the small model named one for plain question answering too | The template is a suggestion that is not ticked. If it is chosen, its tested instructions stay and the described ones follow |
+| Major | The small model also suggests tools and libraries that a job doesn't need | Tools for a new agent are not ticked. A library is ticked only if its name or description shares a word with the request, also when a change is asked for. If more than two are suggested, those that share no word are dropped |
+| Minor | Two calls at once are enough for one person, but a call goes on after they press Stop | At most two at a time for each person, on top of the token and spend limits |
+| Minor | A small model doesn't notice that one word is too little | Fewer than four words always get questions first. They can be skipped |
+
+Names in the code: `server/features/persona/drafting.py`, `lib/agents/describe.ts`, `views/AgentEditorPage/DescribeAgentPanel.tsx`. There is no migration.
+
+**Ten example jobs on the local 7B model:** five could be used as they were, five needed a line or a starter corrected ([REVIEW](../REVIEW.md)). The author read them.
+
+**Not done yet:** the same jobs on a stronger model, and each drafted agent through Test in Chat.
+
 ## 12. Step 7 — Company marketplace
 
 **Start condition.** A pilot customer has more than one publisher, or more than one workspace to supply. Confirm it in the requirements phase, or do not build it.
@@ -613,7 +635,7 @@ Tick a phase only when its review has passed and its fixes are done.
 | 7 Company marketplace | [ ] | [ ] | [ ] | [ ] | [ ] |
 | 8 Agent teams | [ ] | [ ] | [ ] | [ ] | [ ] |
 
-Steps 0 to 2 (2026-12-23) and steps 3 to 5 (2026-12-24) are built ([REVIEW](../REVIEW.md)), but only their author has reviewed them, and neither the accuracy of step 1 nor the quality of the sentences step 2 writes has been measured. Steps 0 to 2 were checked against the code once, by the author (section 16). That does not count as the independent review section 2 asks for, so nothing is ticked.
+Steps 0 to 2 (2026-12-23) and steps 3 to 6 (2026-12-24) are built ([REVIEW](../REVIEW.md)), but only their author has reviewed them, and neither the accuracy of step 1 nor the quality of the sentences step 2 writes has been measured. Steps 0 to 2 were checked against the code once, by the author (section 16). That does not count as the independent review section 2 asks for, so nothing is ticked.
 
 ## 15. Decisions for the owner
 

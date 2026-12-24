@@ -34,6 +34,7 @@ class LLMFlow(StrEnum):
     SEARCH_CONTEXT_EXPANSION_DECISION = "search_context_expansion_decision"
     CHAT_SESSION_NAMING = "chat_session_naming"
     MEMORY_UPDATE = "memory_update"
+    AGENT_DRAFT = "agent_draft"
 
     # Build session (assistants)
     BUILD_SESSION_NAMING = "build_session_naming"

@@ -666,6 +666,7 @@
   "POST /password/change-password": "basic",
   "POST /password/reset_password": "admin",
   "POST /persona": "add:agents +scope",
+  "POST /persona/draft-from-description": "add:agents",
   "POST /persona/labels": "basic",
   "POST /persona/preview": "add:agents +scope",
   "POST /persona/{persona_id}/copy": "add:agents +scope",
