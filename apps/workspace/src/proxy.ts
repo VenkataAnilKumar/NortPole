@@ -108,7 +108,6 @@ const EE_ROUTES = [
   "/admin/groups",
   "/admin/performance/usage",
   "/admin/spending-limits",
-  "/admin/performance/analytics",
   "/admin/performance/query-history",
   "/admin/theme",
   "/admin/performance/custom-analytics",
@@ -116,7 +115,6 @@ const EE_ROUTES = [
   "/admin/export-logs",
   "/admin/scim",
   "/admin/service-accounts",
-  "/agents/stats",
 ];
 
 function withSecurityHeaders(response: NextResponse): NextResponse {

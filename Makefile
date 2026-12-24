@@ -35,7 +35,7 @@ CORE_CI_TESTS = tests/unit/nortpole/action_binding tests/unit/nortpole/actions t
 	tests/unit/nortpole/tool_catalog tests/unit/nortpole/user_preferences tests/unit/nortpole/test_schedule_cadence.py \
 	tests/unit/nortpole/skills/test_bundled_skill_scripts.py tests/unit/nortpole/test_domain_boundaries.py \
 	tests/unit/nortpole/test_contracts_current.py tests/unit/nortpole/server/test_route_contract.py \
-	tests/unit/nortpole/server/test_agent_copy_rules.py \
+	tests/unit/nortpole/server/test_agent_copy_rules.py tests/unit/nortpole/server/test_agent_about_contract.py \
 	tests/unit/nortpole/work
 
 core-test-ci:

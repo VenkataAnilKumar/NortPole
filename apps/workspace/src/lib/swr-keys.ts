@@ -114,6 +114,7 @@ export const SWR_KEYS = {
   // ── Agents ────────────────────────────────────────────────────────────────
   agents: "/api/persona",
   agent: (agentId: number) => `/api/persona/${agentId}`,
+  agentAbout: (agentId: number) => `/api/persona/${agentId}/about`,
   defaultAssistantConfig: "/api/admin/default-assistant/configuration",
   agentLabels: "/api/persona/labels",
   adminAgentLabel: (labelId: number) => `/api/admin/persona/label/${labelId}`,
@@ -318,7 +319,6 @@ export const SWR_KEYS = {
     `/api/admin/spending-limits/groups/${groupId}`,
 
   // ── Usage Reports ─────────────────────────────────────────────────────────
-  usageReport: "/api/admin/usage-report",
 
   // ── Web Search ────────────────────────────────────────────────────────────
   webSearchContentProviders: "/api/admin/web-search/content-providers",

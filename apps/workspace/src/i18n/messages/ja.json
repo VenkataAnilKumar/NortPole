@@ -2396,30 +2396,6 @@
         }
       }
     },
-    "agentStats": {
-      "chart": {
-        "description": "選択した期間の日別",
-        "title": "メッセージとユニークユーザー"
-      },
-      "empty": {
-        "message": "選択した期間内にこのエージェントのデータは見つかりませんでした。"
-      },
-      "fetchFailed": {
-        "message": "エージェントの統計の取得に失敗しました。"
-      },
-      "permissionDenied": {
-        "message": "これらの統計を表示する権限がありません。"
-      },
-      "totalMessages": {
-        "label": "合計メッセージ数"
-      },
-      "totalUniqueUsers": {
-        "label": "合計ユニークユーザー数"
-      },
-      "unknownError": {
-        "message": "不明なエラーが発生しました"
-      }
-    },
     "agents": {
       "collapsibleSection": {
         "collapse": {
@@ -2566,140 +2542,6 @@
         "submitButton": {
           "label": "一覧から外す"
         }
-      }
-    },
-    "analytics": {
-      "agentChart": {
-        "description": "選択したエージェントの 1 日あたりのメッセージ数とユニークユーザー数",
-        "empty": "この期間に、選択したエージェントのデータはありません。",
-        "error": "エージェントのデータの取得に失敗しました。",
-        "selectPrompt": "分析を表示するエージェントを選択してください。",
-        "series": {
-          "messages": {
-            "label": "メッセージ"
-          },
-          "uniqueUsers": {
-            "label": "ユニークユーザー"
-          }
-        },
-        "title": "エージェント分析"
-      },
-      "agentPicker": {
-        "empty": {
-          "label": "検索条件に一致するエージェントはありません"
-        },
-        "placeholder": "表示するエージェントを選択",
-        "search": {
-          "placeholder": "エージェントを検索..."
-        }
-      },
-      "feedbackChart": {
-        "description": "高評価・低評価の推移",
-        "empty": "選択した期間にフィードバックはありません。",
-        "error": "フィードバックのデータの取得に失敗しました。",
-        "series": {
-          "negative": {
-            "label": "低評価"
-          },
-          "positive": {
-            "label": "高評価"
-          }
-        },
-        "title": "フィードバック"
-      },
-      "page": {
-        "description": "クエリ、フィードバック、エージェントの観点から、ワークスペースでの {appName} の利用状況を把握します。"
-      },
-      "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "期間の終了日を選択"
-          },
-          "pickStart": {
-            "label": "期間の開始日を選択"
-          }
-        },
-        "description": "ユーザーごとの利用状況を CSV ファイルの ZIP としてエクスポートします。レポートはバックグラウンドで作成され、ここに残ります。",
-        "empty": {
-          "description": "レポートはまだありません。期間を選択して、最初のレポートを作成してください。"
-        },
-        "generateButton": {
-          "label": "レポートを作成",
-          "pendingLabel": "作成中…"
-        },
-        "listError": {
-          "title": "利用状況レポートの読み込みに失敗しました。"
-        },
-        "pendingRow": {
-          "description": "{range} · 通常は 1 分以内に完了します",
-          "slowDescription": "処理中です。このページを離れても、レポートはここに表示されます。",
-          "title": "レポートを準備中…"
-        },
-        "period": {
-          "allTime": {
-            "label": "全期間"
-          },
-          "custom": {
-            "label": "カスタム期間…"
-          },
-          "last30Days": {
-            "label": "過去 30 日間"
-          },
-          "last3Months": {
-            "label": "過去 3 か月間"
-          },
-          "last7Days": {
-            "label": "過去 7 日間"
-          },
-          "today": {
-            "label": "今日"
-          }
-        },
-        "row": {
-          "description": "{requestor} が作成 · {time}",
-          "downloadButton": {
-            "ariaLabel": "{label} のレポートをダウンロード",
-            "tooltip": "ZIP をダウンロード"
-          },
-          "systemRequestor": {
-            "label": "システム"
-          }
-        },
-        "title": "利用状況レポート",
-        "toasts": {
-          "ready": "利用状況レポートが完成しました。",
-          "startFailed": "レポート作成の開始に失敗しました: {message}",
-          "timedOut": "レポートの作成に時間がかかっています。もう一度実行するか、後で確認してください。",
-          "unknownError": "不明なエラー"
-        }
-      },
-      "slackChannelChart": {
-        "description": "総クエリ数と自動解決数の比較",
-        "empty": "選択した期間に、このワークスペースでの NortPoleBot の利用はありません。",
-        "error": "NortPoleBot のデータの取得に失敗しました。",
-        "series": {
-          "autoResolved": {
-            "label": "自動解決"
-          },
-          "totalQueries": {
-            "label": "総クエリ数"
-          }
-        },
-        "title": "Slack チャンネル"
-      },
-      "usageChart": {
-        "description": "利用状況の推移",
-        "empty": "選択した期間にクエリはありません。",
-        "error": "利用状況のデータの取得に失敗しました。",
-        "series": {
-          "queries": {
-            "label": "クエリ"
-          },
-          "uniqueUsers": {
-            "label": "ユニークユーザー"
-          }
-        },
-        "title": "利用状況"
       }
     },
     "billing": {
@@ -12137,9 +11979,6 @@
       "unpin": {
         "tooltip": "サイドバーのピン留めを解除"
       },
-      "viewStats": {
-        "tooltip": "エージェントの統計を表示"
-      },
       "by": {
         "label": "作成者"
       },
@@ -12201,7 +12040,11 @@
         "cutoff": "検索基準日 · {date}",
         "replacesPrompt": "ワークスペースのプロンプトを置き換えます",
         "includesDate": "現在の日付を含めます",
-        "reminders": "リマインダー · {text}"
+        "reminders": "リマインダー · {text}",
+        "changeNote": {
+          "title": "What changed? (optional)",
+          "description": "Everyone who can use the agent can read this note."
+        }
       },
       "preview": {
         "label": "チャットでテスト",
@@ -12626,6 +12469,9 @@
         "copiedFrom": {
           "label": "Copied from {name}",
           "versionLabel": "Copied from {name}, version {version}"
+        },
+        "openPage": {
+          "label": "Open agent page"
         }
       },
       "copyAgent": {
@@ -12713,6 +12559,111 @@
     "userVariables": {
       "insert": {
         "tooltip": "ユーザー変数を挿入"
+      }
+    },
+    "page": {
+      "title": "Agent",
+      "edit": "Edit",
+      "needsPublishing": "This agent can't answer in Chat yet. Its owner has to test and publish it first.",
+      "unavailable": {
+        "title": "Agent not available",
+        "description": "It doesn't exist, or you don't have access to it. Ask the person who sent you the link to share the agent with you.",
+        "back": "See your agents"
+      },
+      "tabs": {
+        "overview": "Overview",
+        "access": "Access",
+        "quality": "Quality",
+        "versions": "Versions"
+      },
+      "overview": {
+        "version": {
+          "title": "Version",
+          "current": "Version {version}, published {date}",
+          "none": "No published version. Changes apply as soon as they are saved.",
+          "unpublished": "Not published yet."
+        },
+        "maintainer": {
+          "title": "Maintained by"
+        },
+        "audience": {
+          "title": "Who can use it",
+          "organization": "Everyone in your organization",
+          "shared": "People and groups it is shared with",
+          "private": "Only its owner"
+        },
+        "usage": {
+          "title": "{days, plural, one {Use in the last day} other {Use in the last # days}}",
+          "few": "Fewer than 5 people",
+          "totals": "{people, plural, one {# person} other {# people}}, {chats, plural, one {# chat} other {# chats}}"
+        }
+      },
+      "access": {
+        "reads": {
+          "title": "What it can read",
+          "nothing": "It has no knowledge of its own. It works with what you give it in the chat.",
+          "chosen": "Only what is listed here. From libraries, folders and documents, it uses only what you can open yourself.",
+          "everything": "Everything you can open in your workspace's knowledge, because no library was chosen for it.",
+          "hidden": "{count, plural, one {# library you can't open} other {# libraries you can't open}}",
+          "folders": "{count, plural, one {# folder} other {# folders}}",
+          "documents": "{count, plural, one {# document} other {# documents}}",
+          "files": "{count, plural, one {# uploaded file} other {# uploaded files}}"
+        },
+        "tools": {
+          "title": "What it can do",
+          "none": "It has no tools. It can only answer.",
+          "read": "Reads your workspace's sources and your files.",
+          "web": "Searches the web or opens web addresses.",
+          "generate": "Generates images.",
+          "personal": "Remembers things for you.",
+          "code": "Runs code in a sandbox.",
+          "outside": "Calls a system outside NortPole.",
+          "off": "Your workspace has switched this off."
+        },
+        "model": {
+          "title": "Where your messages go",
+          "policy": "Your workspace treats chats as {data} data. That may go to these kinds of model: {kinds}.",
+          "nowhere": "Your workspace treats chats as {data} data, and allows no model to receive it.",
+          "yourChoice": "The agent has no model of its own. It uses the one chosen in the chat, or your workspace's default.",
+          "named": "The agent uses {name}. Its kind: {kind}.",
+          "unnamed": "The agent uses a model you can't use yourself. Its kind: {kind}.",
+          "dataClasses": "Data your workspace allows on that kind: {classes}.",
+          "redacted": "Listed sensitive details are replaced before anything is sent to these kinds: {kinds}.",
+          "blocked": "Your workspace doesn't allow chats on this agent's model, so the agent can't answer now."
+        },
+        "kind": {
+          "local": "Local",
+          "private": "Private",
+          "cloud": "Cloud"
+        },
+        "data": {
+          "public": "Public",
+          "internal": "Internal",
+          "confidential": "Confidential",
+          "restricted": "Restricted"
+        }
+      },
+      "quality": {
+        "evaluation": {
+          "title": "Evaluation",
+          "none": "Not evaluated.",
+          "pack": "This agent comes from the signed pack {pack}, version {version}. These results are for the pack's workflows, not for chats with this agent.",
+          "passed": "Passed: {passed} of {total} cases on {model} ({kind}), {date}",
+          "failed": "Did not pass: {passed} of {total} cases on {model} ({kind}), {date}"
+        },
+        "test": {
+          "title": "Tried before publishing",
+          "done": "The current version was tried in Chat on {date}.",
+          "none": "There is no published version, so no test is recorded."
+        }
+      },
+      "versions": {
+        "none": "This agent has no published versions.",
+        "current": "Version {version}, in use",
+        "earlier": "Version {version}",
+        "withdrawn": "Version {version}, withdrawn",
+        "published": "Published {date}",
+        "noNote": "No note about what changed."
       }
     }
   },
@@ -18145,9 +18096,6 @@
         },
         "agents": {
           "label": "エージェント"
-        },
-        "analytics": {
-          "label": "分析"
         },
         "appearanceAndTheming": {
           "label": "外観とテーマ"

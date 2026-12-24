@@ -1,6 +1,6 @@
 # NortPole — agent quality and catalog plan
 
-Status: **Steps 0 to 3 built, not independently reviewed; the rest is proposed** · Written: 2026-12-22 · Reviewed against the code and corrected: 2026-12-23 (section 16)
+Status: **Steps 0 to 4 built, not independently reviewed; the rest is proposed** · Written: 2026-12-22 · Reviewed against the code and corrected: 2026-12-23 (section 16)
 
 **Goal.** A reviewer can trust a draft faster, because each claim was checked against its source, and a teammate can find, copy, build and share a good agent without losing the controls NortPole already has.
 
@@ -99,7 +99,7 @@ Read from the code on 2026-12-22, `main` at `da893e3`.
 | "Revise" on a finished draft returns the task to an editable request, so the work starts again | `work/tasks/states.py` | Step 2 |
 | Each draft keeps a version history and a fingerprint; approval covers one exact fingerprint | `work/tasks/export.py` | Steps 1, 2 |
 | No endpoint copies an agent | `server/features/persona/api.py` | Step 3 |
-| The web app has per-agent usage charts, but no page was found that shows them and no server endpoint that feeds them | `views/admin/WorkspaceAnalyticsPage`, `lib/usage/hooks.ts` | Steps 4, 5 |
+| (Removed in step 4.) The web app had per-agent usage charts, but no page was found that shows them and no server endpoint that feeds them | `views/admin/WorkspaceAnalyticsPage`, `lib/usage/hooks.ts` | Steps 4, 5 |
 | Agent labels exist, with endpoints to manage them; the catalog filters by creator and action only | `sections/agents/AgentsFilters.tsx` | Step 5 |
 | Versioned release, test in chat, rollback and company verification exist for agents that only search Knowledge | `chat/agent_releases.py` | Steps 3 to 7 |
 | Pack signing, trusted signers, revocation and ownership exist | `work/packs/` | Step 7 |
@@ -418,6 +418,27 @@ Contract test that the runner response holds no tester, test chat or user names.
 
 Privacy review of the usage numbers. Accessibility check of the tabs and history.
 
+### Built 2026-12-24
+
+The requirements and design were reviewed against the code before building, by their author. What changed:
+
+| Severity | Finding | Decision |
+| --- | --- | --- |
+| Major | "Fewer than 5 people" next to an exact number of chats still describes one person's use, for an agent shared with one person. So does the difference between 0 and "fewer than 5" | Below 5 people, both totals are hidden, and 0 reads the same as 4 |
+| Major | Pack evaluations test the pack's workflows, not the pack's chat agent. Shown as they are, they would claim a test that did not happen | The page says what they tested. Other agents say "Not evaluated", with the date the version was tried in Chat |
+| Major | A published version uses only its own libraries and model, and no tools. The saved agent can differ | The page describes the published version where there is one |
+| Major | An agent that has the search tool and no library searches everything the person can open | The page says so, instead of "no knowledge" |
+| Major | A library or model that the person can't use has a name they may not be allowed to see | Libraries are counted without names; the model is described by its kind |
+| Minor | The time a chat was last changed also moves when it is renamed | Use counts chats started in the period |
+| Minor | The published instructions would be new to people who only use the agent, also where copying is off | The page and its answer hold no instructions |
+| Minor | The analytics screens had no page and no server endpoint, only a disabled sidebar entry | Removed |
+
+Names in the code: `server/features/persona/about.py`, `db/agent_usage.py`, `views/AgentPage/page.tsx`. Migration `c4d9a7e15b83`.
+
+**Privacy review of the numbers**, by the author: they are totals for one agent, with no names and no breakdown by day or person, and everyone who can use the agent sees the same ones. Someone who watches a total change can see that a chat was started, but not by whom among the five or more people.
+
+**Not done yet:** a run over HTTP with a second, less privileged user (access was tested on the database).
+
 ## 10. Step 5 — Better catalog
 
 ### Requirements
@@ -573,7 +594,7 @@ Tick a phase only when its review has passed and its fixes are done.
 | 7 Company marketplace | [ ] | [ ] | [ ] | [ ] | [ ] |
 | 8 Agent teams | [ ] | [ ] | [ ] | [ ] | [ ] |
 
-Steps 0 to 2 (2026-12-23) and step 3 (2026-12-24) are built ([REVIEW](../REVIEW.md)), but only their author has reviewed them, and neither the accuracy of step 1 nor the quality of the sentences step 2 writes has been measured. Steps 0 to 2 were checked against the code once, by the author (section 16). That does not count as the independent review section 2 asks for, so nothing is ticked.
+Steps 0 to 2 (2026-12-23) and steps 3 and 4 (2026-12-24) are built ([REVIEW](../REVIEW.md)), but only their author has reviewed them, and neither the accuracy of step 1 nor the quality of the sentences step 2 writes has been measured. Steps 0 to 2 were checked against the code once, by the author (section 16). That does not count as the independent review section 2 asks for, so nothing is ticked.
 
 ## 15. Decisions for the owner
 

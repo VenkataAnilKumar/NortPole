@@ -3481,6 +3481,8 @@ class AgentRelease(Base):
     is_active: Mapped[bool]
     withdrawn_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
     withdrawn_by: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    # What changed, in the publisher's words. Everyone who can use the agent can read it.
+    change_note: Mapped[str | None] = mapped_column(Text)
     verified_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
     verified_by: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
 
@@ -3496,6 +3498,8 @@ class ChatSession(Base):
             "nortpolebot_flow",
             desc("time_updated"),
         ),
+        # Backs the count of an agent's recent chats on its page.
+        Index("ix_chat_session_persona_id_time_created", "persona_id", "time_created"),
     )
 
     id: Mapped[UUID] = mapped_column(

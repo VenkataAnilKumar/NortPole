@@ -128,6 +128,59 @@ export interface FullAgent extends Agent {
   ownership_vacant: boolean;
 }
 
+export type RouteKind = "local" | "private" | "cloud";
+export type DataClass = "public" | "internal" | "confidential" | "restricted";
+
+/** The answer of GET /persona/{id}/about: what the agent page shows to everyone who can use the agent. */
+export interface AgentAbout {
+  audience: "organization" | "shared" | "private";
+  needs_publishing: boolean;
+  current_version: number | null;
+  tested_at: string | null;
+  reads: {
+    scope: "nothing" | "chosen" | "everything";
+    libraries: { id: number; name: string }[];
+    hidden_libraries: number;
+    folders: number;
+    documents: number;
+    files: number;
+  };
+  tools: {
+    name: string;
+    kind: "read" | "web" | "generate" | "personal" | "code" | "outside";
+    allowed: boolean;
+  }[];
+  model: {
+    data_class: DataClass;
+    allowed_kinds: RouteKind[];
+    redacted_kinds: RouteKind[];
+    name: string | null;
+    kind: RouteKind | null;
+    allowed: boolean | null;
+    data_classes: DataClass[];
+  };
+  pack: {
+    id: string;
+    version: string;
+    evaluations: {
+      model_name: string;
+      route_kind: RouteKind;
+      passed: boolean;
+      cases_passed: number;
+      cases_total: number;
+      run_at: string;
+    }[];
+  } | null;
+  versions: {
+    version: number;
+    published_at: string;
+    status: "current" | "earlier" | "withdrawn";
+    change_note: string | null;
+  }[];
+  /** Totals are null when fewer than five people used the agent. */
+  usage: { days: number; people: number | null; chats: number | null } | null;
+}
+
 // ── Upsert / API parameter types ──────────────────────────────────────────────
 
 export interface AgentUpsertParameters {

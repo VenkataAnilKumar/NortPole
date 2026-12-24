@@ -64,7 +64,6 @@ export type AdminNavItemId =
   | "ssoProviders"
   | "usage"
   | "spendingLimits"
-  | "analytics"
   | "queryHistory"
   | "tracing"
   | "exportLogs"
@@ -147,7 +146,6 @@ export const NAV_ITEM_IDS: Record<
   SSO_PROVIDERS: "ssoProviders",
   USAGE: "usage",
   SPENDING_LIMITS: "spendingLimits",
-  WORKSPACE_ANALYTICS: "analytics",
   QUERY_HISTORY: "queryHistory",
   TRACING: "tracing",
   EXPORT_LOGS: "exportLogs",

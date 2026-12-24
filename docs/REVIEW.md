@@ -776,3 +776,28 @@ Step 3 of the [agent quality and catalog plan](07-implementation/NortPole_Agent-
 - The Share dialog has an axe finding on its older "Change sharing scope" button.
 
 **Not tested:** a second user over HTTP, and a search index. The review was done by the author.
+
+## The agent page, 2026-12-24
+
+Step 4 of the [agent quality and catalog plan](07-implementation/NortPole_Agent-Quality-and-Catalog-Plan.md), section 9, where the design changes are listed. Each agent has a page with its own link, `/app/agents/{id}`, for everyone who can use it. The quick view stays and links to it.
+
+- **Overview:** version and date, who maintains it, who can use it, the Verified badge, and use in the last 30 days.
+- **Access:** what it reads, its tools and whether the workspace allows them now, and which kinds of model the route policy allows for chats. It warns when the agent's own model is not allowed.
+- **Quality:** the results of the signed pack it comes from, with what they tested, or "Not evaluated".
+- **Versions:** version, date, and a note about what changed. The note is a new optional field when publishing, and the dialog says who can read it.
+- **Use** is two totals, counted at most once an hour. With fewer than 5 people both are hidden. Test chats, incognito chats, deleted chats and helpers' chats are not counted; bots add chats but not people. If the workspace keeps chats for less than 30 days, the page says the shorter period.
+- **Never in the answer:** instructions, testers, publishers or test chats. A CI test fails when a field is added without being listed.
+- **Migration** `c4d9a7e15b83` adds the note and an index on `chat_session`. It can be reversed; that deletes the notes. Building the index blocks new chats while it runs, which takes longer on a large table.
+
+**Removed:** the analytics screens, which no page showed and no endpoint fed, with their disabled "Analytics" entry in the admin sidebar.
+
+**Fixed on the way:** on a phone, a page header with several buttons cut off the first one. They now wrap.
+
+**Tests.** 17 database tests cover who sees the page, what counts as use, libraries and models hidden from the person, the route policy, the tool catalog, pack results and notes. Nineteen guards were removed one at a time: eighteen were caught, and the last one was redundant and is gone. With 100,000 chats for one agent among 300,000, the count took 46 ms, and 213 ms on the first run. The page was used in a browser as an administrator, signed out and with links to agents that do not exist, and checked at 390 and 1280 wide, in light and dark: no overflow, no axe violations.
+
+**Known gaps**
+
+- The new texts are in English in all nine language files.
+- Older versions have no note, and a note can't be changed after publishing.
+
+**Not tested:** a second user over HTTP, and a search index. The review was done by the author.

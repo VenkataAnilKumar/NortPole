@@ -53,6 +53,10 @@ INHERITED_ENTRY_POINTS: dict[str, set[str]] = {
     # Copying an agent respects its signed pack and leaves an audit entry, like publishing one.
     "nortpole/db/agent_copies.py": {"nortpole.work.packs"},
     "nortpole/server/features/persona/copying.py": {"nortpole.governance.route_policy", "nortpole.work.packs"},
+    # The agent page says which routes and tools the workspace allows, and how the agent's pack was evaluated.
+    "nortpole/server/features/persona/about.py": {
+        "nortpole.governance.route_policy", "nortpole.governance.tool_catalog", "nortpole.work.packs",
+    },
     "nortpole/llm/multi_llm.py": {"nortpole.governance.redaction", "nortpole.governance.route_policy"},
     "nortpole/server/features/build/approvals/api.py": {
         "nortpole.governance.action_binding", "nortpole.governance.route_policy",
