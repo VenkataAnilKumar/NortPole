@@ -188,3 +188,14 @@ def test_a_passage_under_a_wrong_name_is_recognised_by_its_words() -> None:
     assert [(c["a"], c["b"]) for c in found] == [(1, 2)] and complete
     same = [SOURCES[0], {**SOURCES[0], "n": 2}, {**SOURCES[1], "n": 3}]
     assert checker.compare_sources(Model(json.dumps({"pairs": [row]})), same) == ([], False), "two passages have these words"
+
+
+@pytest.mark.parametrize(("passage", "quote", "shown"), [
+    ("İzin İSTANBUL ofisinde 30 gün içinde alınır. Sonrası yok.", "30 gün içinde alınır", "30 gün içinde alınır"),
+    ("İİİİ. Leave is due within 30 days.", "leave is due within 30 days", "Leave is due within 30 days"),
+    ("Straße: Leave is due IN İZMİR only.", "leave is due in İZMİR only", "Leave is due IN İZMİR only"),
+    ("Ο ΟΔΟΣ ΕΙΝΑΙ ΚΛΕΙΣΤΟΣ σήμερα.", "ο οδοσ ειναι κλειστοσ", "Ο ΟΔΟΣ ΕΙΝΑΙ ΚΛΕΙΣΤΟΣ"),
+])
+def test_the_quote_shown_is_the_text_that_matched(passage: str, quote: str, shown: str) -> None:
+    """Some letters become two in lower case, which moves everything after them."""
+    assert checker.find_quote(quote, [{"n": 1, "passage": passage}]) == (1, shown)

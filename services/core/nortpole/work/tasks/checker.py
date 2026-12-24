@@ -33,6 +33,7 @@ from nortpole.llm.interfaces import LLM, GenerationContext
 from nortpole.llm.models import GenerationOptions, GenerationRequest, UserMessage
 from nortpole.tracing.flows import LLMFlow
 from nortpole.utils.logger import setup_logger
+from nortpole.work.model_use import check_limits
 from nortpole.work.run_queue import release_connection
 from nortpole.work.tasks.claims import REMOVE
 from nortpole.work.tasks.figures import missing_figures
@@ -89,9 +90,16 @@ def call_timeout_s() -> float:
         return 180.0
 
 
+_SAME = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "–": "-", "—": "-"})
+
+
+def _lower(text: str) -> list[str]:
+    """Each character for a comparison. One can become two ("İ"), so the list keeps them countable."""
+    return [c.lower() for c in text.translate(_SAME)]
+
+
 def _plain(text: str) -> str:
-    text = text.translate(str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "–": "-", "—": "-"}))
-    return re.sub(r"\s+", " ", text).strip().strip("\"' .,;:…").lower()
+    return "".join(_lower(re.sub(r"\s+", " ", text))).strip().strip("\"' .,;:…")
 
 
 def find_quote(quote: str, sources: list[dict[str, Any]]) -> tuple[int, str] | None:
@@ -101,9 +109,11 @@ def find_quote(quote: str, sources: list[dict[str, Any]]) -> tuple[int, str] | N
         return None
     for s in sources:
         passage = re.sub(r"\s+", " ", s.get("passage") or "").strip()
-        at = passage.translate(str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "–": "-", "—": "-"})).lower().find(wanted)
+        lowered = _lower(passage)
+        at = "".join(lowered).find(wanted)
         if at >= 0:
-            return int(s["n"]), passage[at:at + len(wanted)]
+            place = [i for i, c in enumerate(lowered) for _ in c]  # where each compared character stands in the passage
+            return int(s["n"]), passage[place[at]:place[at + len(wanted) - 1] + 1]
     return None
 
 
@@ -264,8 +274,9 @@ def calls_itself_a_correction(source: dict[str, Any]) -> bool:
 
 
 def open_model(db: Session, user: User, purpose: str = "task_check") -> tuple[_Model, str, str]:
-    """The model for this work, its route kind and its name. Raises POLICY_BLOCKED before anything is sent."""
+    """The model for this work, its route kind and its name. Raises POLICY_BLOCKED or RATE_LIMITED before anything is sent."""
     llm = get_default_llm()
     decision = enforce_route(db, llm.config.model_configuration_id, actor=user, purpose=purpose)
     release_connection(db)
+    check_limits(user, llm.config.model_configuration_id)
     return _Model(llm), decision.kind, llm.config.model_name

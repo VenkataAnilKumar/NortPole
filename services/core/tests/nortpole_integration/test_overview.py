@@ -39,3 +39,16 @@ def test_failures_and_refusals_are_counted_without_task_titles() -> None:
             assert all({"item", "ok", "note", "href"} <= set(x) for x in after["setup"])
         finally:
             s.delete(s.get(NortPoleTask, t.id)); s.commit()
+
+
+def test_a_draft_that_is_being_checked_is_still_waiting_for_review() -> None:
+    now = datetime.datetime.now(datetime.timezone.utc)
+    with get_session_with_current_tenant() as s:
+        before = build(s, now)["runs"]["drafts_ready"]
+        t = NortPoleTask(owner_id=s.query(User).first().id, title=SECRET_TITLE, request="r", state="reworking", version=1,
+                         run_heartbeat_at=now)
+        s.add(t); s.commit()
+        try:
+            assert build(s, now + datetime.timedelta(seconds=1))["runs"]["drafts_ready"] == before + 1
+        finally:
+            s.delete(s.get(NortPoleTask, t.id)); s.commit()

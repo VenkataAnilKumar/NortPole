@@ -23,10 +23,20 @@ _MARKER = re.compile(r"\s*(?:>\s*)*(?:(?:[-*+•–]|\d{1,3}[.)])\s+)?(?:\[[ xX]
 _END = re.compile(r"(?:[.!?…]+[\"'”’»)*_]*(?:\s*\[\d{1,2}\])*(?=\s)|[。！？]+[”’」』）]*(?:\s*\[\d{1,2}\])*)")
 _ABBREVIATION = re.compile(r"(?:^|[\s(\"'])(?:e\.g|i\.e|cf|vs|approx|dr|mr|mrs|ms|prof|z\.\s?b|d\.\s?h|bzw|ca)\.$", re.IGNORECASE)
 _NUMBERED = re.compile(r"(?:^|[\s(\"'])(?:no|nr|art|sec|fig|para|pp?)\.$", re.IGNORECASE)
-_HASH_HEADING = re.compile(r"#{1,6}\s+\S")
+# Before a small letter, a full stop after one of these does not end the sentence: a single letter, letters with full stops
+# between them ("p.m."), or a common short form. Before a capital they can end one.
+_SHORT_FORM = re.compile(
+    r"(?:^|[\W\d_])(?:[^\W\d_]|[^\W\d_]{1,3}(?:\.[^\W\d_]{1,3})+|approx|incl|excl|inkl|exkl|zzgl|abzgl|ggf|evtl|vgl|usw|bzw|etc|inc|ltd|co|corp|"
+    r"dept|est|ext|tel|avg|resp|max|min|vol|ed|st|no|nr|art|sec|fig|para|pp|env|ej|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|"
+    r"mon|tues?|wed|thurs?|fri|sat|sun)\.$", re.IGNORECASE)
+_AFTER_END = re.compile(r"[\"'”’»)*_\s]*(?:\s*\[\d{1,2}\])*$")
+# With or without a section number: "2.", "2)" or "2.1", which a figure such as "2.5 percent" is not.
+_HASH_HEADING = re.compile(r"#{1,6}\s+(?=\S)(?:\d{1,3}[.)]\s+|\d{1,3}(?:\.\d{1,3})+\.?\s+(?=[^\W\d_a-zß-öø-ÿ]))?(.*)")
+_YEAR = re.compile(r"\b(?:19|20)\d\d\b")
 _BOLD_HEADING = re.compile(r"\*\*[^*\d]+\*\*:?")
 _TABLE_RULE = re.compile(r"\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*")
 _MAX_BOLD_HEADING_WORDS = 6
+_MAX_HASH_HEADING_WORDS = 8
 
 KEEP = "keep"
 REMOVE = "remove"
@@ -38,7 +48,7 @@ def _sentences(line: str) -> list[tuple[int, int]]:
     start = 0
     for m in _END.finditer(line):
         rest = line[m.end():].lstrip()
-        if not rest or rest[0].islower():
+        if not rest or (rest[0].islower() and _goes_on(line[start:m.end()])):
             continue
         before = line[max(start, m.end() - 12):m.end()]  # longer than any abbreviation
         if _ABBREVIATION.search(before) or (rest[0].isdigit() and _NUMBERED.search(before)):
@@ -50,6 +60,12 @@ def _sentences(line: str) -> list[tuple[int, int]]:
     return spans
 
 
+def _goes_on(sentence: str) -> bool:
+    """Whether a small letter after this full stop continues the sentence. A name such as iPhone can start a new one."""
+    words = _AFTER_END.sub("", sentence)
+    return words.endswith(("…", "..")) or _SHORT_FORM.search(words) is not None
+
+
 def _is_heading(text: str, next_line: str) -> bool:
     if _CITE.search(text):
         return False
@@ -57,8 +73,10 @@ def _is_heading(text: str, next_line: str) -> bool:
         return "-" in next_line and _TABLE_RULE.fullmatch(next_line) is not None
     if text.rstrip("*_ ").endswith((".", "!", "?", "。", "！", "？")):
         return False  # a statement, whatever it is dressed as
-    if _HASH_HEADING.match(text):
-        return True
+    if heading := _HASH_HEADING.match(text):
+        # A figure or a long line says something. A section number and a year do not.
+        words = _YEAR.sub("", heading.group(1))
+        return not any(ch.isdigit() for ch in words) and len(words.split()) <= _MAX_HASH_HEADING_WORDS
     return _BOLD_HEADING.fullmatch(text) is not None and len(text.split()) <= _MAX_BOLD_HEADING_WORDS
 
 
@@ -131,12 +149,13 @@ def visible_text(claims: list[dict[str, Any]] | None, label_unsupported: bool = 
 
 
 def carry_decisions(new: list[dict[str, Any]], old: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
-    """Keep the owner's decision only for sentences whose text is unchanged; any new
-    or edited sentence needs a fresh decision."""
-    decided = {c["text"]: c.get("decision") for c in (old or []) if c["status"] == "unsupported" and c.get("decision")}
+    """Keep what the owner decided to keep, for sentences whose text is unchanged; any new or edited sentence needs a
+    fresh decision. A removal is never carried: the owner did not see that sentence in the text they saved, so the same
+    words in it are another sentence, or are back on purpose."""
+    decided = {c["text"] for c in (old or []) if c["status"] == "unsupported" and c.get("decision") == KEEP}
     for c in new:
         if c["status"] == "unsupported" and c["text"] in decided:
-            c["decision"] = decided[c["text"]]
+            c["decision"] = KEEP
     kept = {c["text"]: c["reason"] for c in (old or []) if c["status"] == "supported" and c.get("decision") == KEEP}
     for c in new:
         if c["status"] == "supported" and c["text"] in kept:

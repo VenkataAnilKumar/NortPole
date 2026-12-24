@@ -12422,7 +12422,7 @@
     },
     "/tasks/{task_id}/draft": {
       "put": {
-        "description": "Save an edited draft as a new version. Citations may name only sources\nthis run had; claims are re-checked, and earlier decisions carry over only\nto unchanged sentences. Any earlier approval no longer applies, because the\nfingerprint changes.",
+        "description": "Save an edited draft as a new version. Citations may name only sources\nthis run had; claims are re-checked, and only the decision to keep a\nsentence carries over, while its text is unchanged. Any earlier approval no longer applies, because the\nfingerprint changes.",
         "operationId": "edit_ready_draft",
         "parameters": [
           {

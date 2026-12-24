@@ -19,6 +19,7 @@ from nortpole.llm.factory import get_default_llm
 from nortpole.llm.interfaces import GenerationContext
 from nortpole.llm.models import GenerationOptions, GenerationRequest, UserMessage
 from nortpole.governance.route_policy.enforce import enforce_route
+from nortpole.work.model_use import check_limits
 from nortpole.work.run_queue import release_connection
 from nortpole.work.tasks.evidence import Evidence
 from nortpole.work.tasks.untrusted import SOURCE_CLOSE, SOURCE_OPEN, neutralize_passage, neutralize_title
@@ -118,6 +119,7 @@ def draft_answer(
     llm = get_default_llm()
     decision = enforce_route(db_session, llm.config.model_configuration_id, actor=user, purpose="task_draft")
     release_connection(db_session)
+    check_limits(user, llm.config.model_configuration_id)
     reply = llm.invoke(
         GenerationRequest(
             system_prompt=DRAFT_SYSTEM_PROMPT + (" " + STYLE_RULE if style.strip() else "") + (" " + GUIDE_RULE if guides else ""),

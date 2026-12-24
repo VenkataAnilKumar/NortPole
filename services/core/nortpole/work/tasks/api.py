@@ -25,6 +25,7 @@ from nortpole.db.notification import create_notification
 from nortpole.error_handling.error_codes import NortPoleErrorCode
 from nortpole.error_handling.exceptions import NortPoleError
 from nortpole.governance.route_policy.audit import record_audit
+from nortpole.work.model_use import counted_for, refuse_over_limit
 from nortpole.work.tasks import checker, checking, repair
 from nortpole.work.tasks.models import NortPoleTask
 from nortpole.work.tasks.claims import (
@@ -403,6 +404,7 @@ def start_task(
     once. The plan is drafted in the background (`work/tasks/execution.py`); read the task again for the result."""
     from nortpole.work import run_queue
 
+    refuse_over_limit(db_session, user)
     task = _start(db_session, task_id, user, body.version, "Started a task", run_step=None, run_heartbeat_at=None)
     run_queue.wake()
     return _view(task)
@@ -423,7 +425,8 @@ def plan_scheduled_task(db_session: Session, task_id: UUID, user: User, version:
     from nortpole.work.tasks.execution import PLAN_RUNS, PLANNING
 
     task = _start(db_session, task_id, user, version, "Started a task (scheduled run)", run_step=PLANNING, run_heartbeat_at=func.now())
-    with run_queue.beating(PLAN_RUNS, run_queue.Job(id=task.id, attempt=task.version), CURRENT_TENANT_ID_CONTEXTVAR.get()):
+    job = run_queue.Job(id=task.id, attempt=task.version)
+    with run_queue.beating(PLAN_RUNS, job, CURRENT_TENANT_ID_CONTEXTVAR.get()), counted_for(user, "scheduled_task_plan"):
         return write_plan(db_session, task, user)
 
 
@@ -515,6 +518,7 @@ def run_task(
     from nortpole.work import run_queue
 
     _enforce_pack_requirements(db_session, _own(db_session, task_id, user), user)
+    refuse_over_limit(db_session, user)
     task = _move(db_session, task_id, user, body.version, TaskAction.RUN,
                  run_error=None, run_step=None, run_heartbeat_at=None, run_cancelled_at=None)
     _audit(user, AuditAction.TASK_RUN, task, "Started a task run")
@@ -700,6 +704,8 @@ def check_draft_claims(
         raise NortPoleError(NortPoleErrorCode.CONFLICT, "An administrator turned off checking claims.")
     if TaskState(task.state) is TaskState.DRAFT_READY and not checking.missing(task.draft_claims, task.draft_sources, task.draft_check):
         raise NortPoleError(NortPoleErrorCode.CONFLICT, "Everything in this draft is already checked.")
+    if checker.mode() == "full":  # what code checks costs nothing
+        refuse_over_limit(db_session, user)
     task = _move(db_session, task_id, user, body.version, TaskAction.CHECK, run_step=None, run_heartbeat_at=None,
                  draft_check=checking.repeat(task.draft_check))
     run_queue.wake()
@@ -749,6 +755,7 @@ def repair_draft(
     # An outdated page names other sentences: that is refused below, as a change since it was opened.
     if task.version == body.version and not set(body.claims) <= can:
         raise NortPoleError(NortPoleErrorCode.INVALID_INPUT, "Choose sentences that are still in the draft.")
+    refuse_over_limit(db_session, user)
     record = {**checking.repeat(task.draft_check),
               "repair": {"status": "waiting", "claims": sorted(set(body.claims)), "note": " ".join(body.note.split())}}
     task = _move(db_session, task_id, user, body.version, TaskAction.CHECK, run_step=None, run_heartbeat_at=None, draft_check=record)
@@ -775,9 +782,7 @@ def restore_draft_version(
     old = next((x for x in (task.draft_versions or []) if x["v"] == body.draft_version), None)
     if old is None:
         raise NortPoleError(NortPoleErrorCode.NOT_FOUND, "There is no such version of this draft.")
-    # Only what the owner kept is carried over: a sentence that comes back is back, whoever removed it.
-    kept = [c for c in (task.draft_claims or []) if c.get("decision") == KEEP]
-    claims = carry_decisions(split_claims(old["text"]), kept)
+    claims = carry_decisions(split_claims(old["text"]), task.draft_claims)
     if visible_text(claims) == task.draft_text:
         raise NortPoleError(NortPoleErrorCode.CONFLICT, "The draft already reads like this version.")
     return _save_version(db_session, task_id, user, body.version, new_version(task, claims, "restored", restored=body.draft_version))
@@ -808,8 +813,8 @@ def edit_ready_draft(
     db_session: Session = Depends(get_session),
 ) -> TaskView:
     """Save an edited draft as a new version. Citations may name only sources
-    this run had; claims are re-checked, and earlier decisions carry over only
-    to unchanged sentences. Any earlier approval no longer applies, because the
+    this run had; claims are re-checked, and only the decision to keep a
+    sentence carries over, while its text is unchanged. Any earlier approval no longer applies, because the
     fingerprint changes."""
     task = _own(db_session, task_id, user)
     _refuse_if_withheld(task)

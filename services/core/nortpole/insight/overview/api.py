@@ -40,7 +40,8 @@ def build(db: Session, now: datetime.datetime | None = None) -> dict:
     ).all()
     runs = {
         "failed_plans": int(counts.get("plan_failed", 0)), "failed_runs": int(counts.get("run_failed", 0)),
-        "drafts_ready": int(counts.get("draft_ready", 0)), "approved": int(counts.get("approved", 0)),
+        # A draft that is being checked or rewritten is one too: it goes back to its owner in a moment.
+        "drafts_ready": int(counts.get("draft_ready", 0)) + int(counts.get("reworking", 0)), "approved": int(counts.get("approved", 0)),
         "recent_errors": [{"state": s, "error": (e or "no message")[:200], "at": at.isoformat()} for s, e, at in errors],
     }
 

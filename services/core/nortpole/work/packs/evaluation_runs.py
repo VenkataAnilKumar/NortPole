@@ -19,10 +19,12 @@ from nortpole.auth.permissions import has_global_permission
 from nortpole.db.engine.sql_engine import get_session_with_current_tenant
 from nortpole.db.enums import Permission
 from nortpole.db.models import User
+from nortpole.error_handling.exceptions import NortPoleError
 from nortpole.governance.route_policy.audit import record_audit
 from nortpole.governance.route_policy.enforce import check_route
 from nortpole.utils.audit import AuditAction, AuditOutcome
 from nortpole.utils.logger import setup_logger
+from nortpole.work.model_use import counted_for
 from nortpole.work.packs.evaluation import CaseResult, evaluate
 from nortpole.work.packs.manifest import Manifest
 from nortpole.work.packs.models import NortPolePackEvaluation, NortPolePackEvaluationRun, NortPolePackVersion
@@ -144,7 +146,8 @@ class EvaluationRuns:
                     self._fail(db, job, changed)
                     return
                 kind = check_route(db, run.model_configuration_id).kind
-                results = evaluate(db, user, Manifest.model_validate(pack.manifest), on_case)
+                with counted_for(user, "pack_evaluation"):
+                    results = evaluate(db, user, Manifest.model_validate(pack.manifest), on_case)
                 if model_changed():
                     self._fail(db, job, changed)
                     return
@@ -156,6 +159,9 @@ class EvaluationRuns:
             except _Replaced:
                 db.rollback()
                 logger.info("stopped a pack evaluation that was replaced id=%s", job.id)
+                return
+            except NortPoleError as e:  # a spend limit: the pack's last result stands
+                self._fail(db, job, e.detail)
                 return
             except Exception:
                 logger.exception("pack evaluation failed id=%s", job.id)
