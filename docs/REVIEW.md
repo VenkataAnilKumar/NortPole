@@ -748,3 +748,31 @@ Step 2 of the [agent quality and catalog plan](07-implementation/NortPole_Agent-
 - The new texts are in English in all nine language files.
 
 **Not tested or measured:** whether the new sentences are more useful (a person should read at least 20 repaired drafts), a stronger model, an automatic round on a real model, and a setup with a search index. The review was done by the author.
+
+## Copying an agent, 2026-12-24
+
+Step 3 of the [agent quality and catalog plan](07-implementation/NortPole_Agent-Quality-and-Catalog-Plan.md), section 8, where the design changes are listed. **Make my own copy** is on the agent's page and card for anyone who can use the agent and create agents.
+
+- **The copy** belongs to the person, is private, and is not published, verified or featured. It starts from the published version, or from the saved agent when there is none; never from a draft.
+- **Kept only if the person can use it now:** libraries, folders, documents, tools and the model. Uploaded files, shares, history and any link to a signed pack are never copied.
+- **What was left out** is shown as counts, without names.
+- **Where it came from** is shown only to people who can still see the original.
+- **The owner's switch**, "Allow copies" under Share, is on by default, also for agents that exist today. Turning it off does not touch copies already made.
+- **Every field is decided.** `COPY_RULES` lists each field of an agent, and a CI test fails when a new one is added without a decision.
+- **Agents from signed packs** can be copied only if the pack says `copyable: true`. Servers older than this change refuse a pack that contains the field.
+- **Migration** `b8e3f1a62d57` adds three columns to `persona`. It can be reversed; that forgets where copies came from and who turned copying off, and leaves the copies.
+
+**Fixed on the way:**
+
+- An administrator who created an agent with a name that two other agents share got a server error.
+- In the agent list, after a key press (Escape on an open agent, for example) the first mouse click on a card did nothing. The list's container had no box, so it never saw the mouse move.
+
+**Tests.** 18 database tests: who may copy (five kinds of people, four kinds of audience), what is kept, the published version, publishing at the same time, turning it off, names, signed packs. Seventeen guards were removed one at a time, and each was caught. The page was used in a browser as an administrator, by mouse and keyboard, and checked at 390 and 1280 wide, in light and dark: no overflow, and no axe violations in the new dialogs.
+
+**Known gaps**
+
+- The new texts are in English in all nine language files, and "Copy of" in the name is always English.
+- For a versioned agent, the agent page shows the instructions as saved before publishing, not the published ones. That is older than this change.
+- The Share dialog has an axe finding on its older "Change sharing scope" button.
+
+**Not tested:** a second user over HTTP, and a search index. The review was done by the author.

@@ -50,6 +50,9 @@ INHERITED_ENTRY_POINTS: dict[str, set[str]] = {
     "nortpole/connectors/edit_plan/state.py": {"nortpole.knowledge.knowledge_access"},
     "nortpole/db/connector_credential_pair.py": {"nortpole.knowledge.knowledge_access"},
     "nortpole/db/connector_edit_requests.py": {"nortpole.knowledge.knowledge_access"},
+    # Copying an agent respects its signed pack and leaves an audit entry, like publishing one.
+    "nortpole/db/agent_copies.py": {"nortpole.work.packs"},
+    "nortpole/server/features/persona/copying.py": {"nortpole.governance.route_policy", "nortpole.work.packs"},
     "nortpole/llm/multi_llm.py": {"nortpole.governance.redaction", "nortpole.governance.route_policy"},
     "nortpole/server/features/build/approvals/api.py": {
         "nortpole.governance.action_binding", "nortpole.governance.route_policy",

@@ -2,7 +2,7 @@
 
 import AgentVerificationBadge from "./AgentVerificationBadge";
 import { useNavigation } from "@opal/navigation";
-import { createContext, useCallback, useContext, useMemo } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { MinimalAgent } from "@/lib/agents/types";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
@@ -13,11 +13,13 @@ import { can } from "@/lib/permissions/resource-actions";
 import {
   SvgActions,
   SvgBubbleText,
+  SvgCopy,
   SvgEdit,
   SvgStar,
   SvgShare,
 } from "@opal/icons";
 import { useAppPosition } from "@/lib/navigation/hooks";
+import { CopyAgentModal } from "@/lib/agents/components/CopyAgentModal";
 import { ShareAgentModal } from "@/lib/agents/components/ShareAgentModal";
 import { Content, ContentAction, Section, toast } from "@opal/layouts";
 import { Hoverable } from "@opal/core";
@@ -62,6 +64,7 @@ export function AgentCard({ agent, onView, viewing = false }: AgentCardProps) {
     [agent.id, pinnedAgents],
   );
   const shareAgentModal = useCreateModal();
+  const [copying, setCopying] = useState(false);
 
   // A failed pin write reverts the pin; say so rather than fail silently.
   const setPinned = useCallback(
@@ -99,6 +102,9 @@ export function AgentCard({ agent, onView, viewing = false }: AgentCardProps) {
         {/* Saved agents persist sharing inside the dialog itself */}
         <ShareAgentModal agentId={agent.id} />
       </shareAgentModal.Provider>
+      {copying && (
+        <CopyAgentModal agent={agent} onClose={() => setCopying(false)} />
+      )}
 
       <SelectCard
         state="filled"
@@ -150,6 +156,17 @@ export function AgentCard({ agent, onView, viewing = false }: AgentCardProps) {
                           size="md"
                           onClick={noProp(() => shareAgentModal.toggle(true))}
                           tooltip={t("card.share.tooltip")}
+                        />
+                      </Hoverable.Item>
+                    )}
+                    {can(agent, "copy") && (
+                      <Hoverable.Item group="AgentCard">
+                        <Button
+                          icon={SvgCopy}
+                          prominence="tertiary"
+                          size="md"
+                          onClick={noProp(() => setCopying(true))}
+                          tooltip={t("card.copy.tooltip")}
                         />
                       </Hoverable.Item>
                     )}

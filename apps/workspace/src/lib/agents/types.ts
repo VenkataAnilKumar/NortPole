@@ -98,7 +98,25 @@ export interface Agent extends MinimalAgent {
   datetime_aware: boolean;
 }
 
+/** What a new copy of an agent holds, and how much of the original it does not. */
+export interface AgentCopyResult {
+  id: number;
+  name: string;
+  left_out: {
+    libraries: number;
+    folders: number;
+    documents: number;
+    files: number;
+    tools: number;
+    model: boolean;
+  };
+  needs_publishing: boolean;
+}
+
 export interface FullAgent extends Agent {
+  allow_copy: boolean;
+  // Sent only while the viewer can still see the agent this one was copied from.
+  copied_from: { id: number; name: string; version: number | null } | null;
   search_start_date: string | null;
   // per-action affordance map for the requesting user; stamped by GET /persona/{id}
   permissions: PermissionsOf<"Agent">;

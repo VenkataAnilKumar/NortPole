@@ -51,6 +51,7 @@ class PersonaPermissions(TypedDict):
     feature: bool
     list: bool
     reorder: bool
+    copy: bool
 
 
 PERSONA_ACTIONS: frozenset[str] = frozenset(PersonaPermissions.__annotations__)
@@ -62,6 +63,7 @@ def persona_permissions(
     can_share: bool,
     can_view_stats: bool,
     can_delete: bool,
+    can_copy: bool,
     holds_add_agents: bool,
     is_manage_agents_admin: bool,
     is_full_admin: bool,
@@ -75,7 +77,8 @@ def persona_permissions(
     (allow_scope), so an owner lacking it is 403'd there. ``view_stats`` needs
     READ_AGENT_ANALYTICS plus ownership — a global MANAGE_AGENTS holder implies both.
     ``feature``/``list`` need global MANAGE_AGENTS (which implies ADD_AGENTS) and ``reorder`` full
-    admin."""
+    admin. ``copy`` is whether the agent's settings allow a copy, ANDed with ``holds_add_agents`` because a copy is a
+    new agent."""
     result: PersonaPermissions = {
         "edit": can_edit,
         "share": can_share,
@@ -85,6 +88,7 @@ def persona_permissions(
         "feature": is_manage_agents_admin,
         "list": is_manage_agents_admin,
         "reorder": is_full_admin,
+        "copy": can_copy and holds_add_agents,
     }
     return cast(dict[str, bool], result)
 

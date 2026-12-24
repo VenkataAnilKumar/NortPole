@@ -7,7 +7,13 @@ import useShareableGroups, {
   type MinimalUserGroupSnapshot,
 } from "@/hooks/useShareableGroups";
 import useShareableUsers from "@/hooks/useShareableUsers";
-import { Content, InputPadder, Section, toast } from "@opal/layouts";
+import {
+  Content,
+  InputHorizontal,
+  InputPadder,
+  Section,
+  toast,
+} from "@opal/layouts";
 import { useAgent } from "@/lib/agents/hooks";
 import type { FullAgent, PersonaSharePermission } from "@/lib/agents/types";
 import {
@@ -30,6 +36,7 @@ import {
   RowAction,
   Divider,
   InputMultiComboBox,
+  InputSwitch,
   Table,
   Text,
   type SelectOption,
@@ -247,6 +254,8 @@ export function ShareAgentModal({
     []
   );
   const [query, setQuery] = useState("");
+  // What the owner picked for copying, or null while they have not touched it.
+  const [allowCopyChoice, setAllowCopyChoice] = useState<boolean | null>(null);
   const [transferTarget, setTransferTarget] =
     useState<TransferOwnershipTarget>(null);
   const [view, setView] = useState<ShareModalView>("share");
@@ -263,6 +272,7 @@ export function ShareAgentModal({
       setStagedUsers([]);
       setStagedGroups([]);
       setQuery("");
+      setAllowCopyChoice(null);
       hydratedFromAgentRef.current = false;
 
       if (!agentId) {
@@ -325,9 +335,12 @@ export function ShareAgentModal({
     (agent?.user_permission === "OWNER" ||
       (isAdmin && agent?.ownership_vacant === true));
 
+  const allowCopy = allowCopyChoice ?? agent?.allow_copy ?? true;
+  const allowCopyChanged = agent !== null && allowCopy !== agent.allow_copy;
   const isDirty =
+    allowCopyChanged ||
     serializeDraftState(effectiveState) !==
-    serializeDraftState(modalInitialState);
+      serializeDraftState(modalInitialState);
 
   const agentName = agent?.name ?? t("shareAgent.agentFallback.name");
 
@@ -518,6 +531,7 @@ export function ShareAgentModal({
               group_id: share.group_id,
               permission: share.permission,
             })),
+          allow_copy: allowCopyChanged ? allowCopy : undefined,
           is_public: effectiveState.isPublic,
           label_ids: labelIds.length > 0 ? labelIds : undefined,
           public_permission: effectiveState.publicPermission,
@@ -889,6 +903,25 @@ export function ShareAgentModal({
               prominence="secondary"
               header={false}
             />
+          ) : null}
+
+          {/* Saved agents only: a new one has nobody to copy it yet. */}
+          {agent && canPublish ? (
+            <>
+              <Divider paddingParallel={0} paddingPerpendicular={0} />
+              <InputPadder>
+                <InputHorizontal
+                  title={t("shareAgent.allowCopy.title")}
+                  description={t("shareAgent.allowCopy.description")}
+                  withLabel
+                >
+                  <InputSwitch
+                    checked={allowCopy}
+                    onCheckedChange={setAllowCopyChoice}
+                  />
+                </InputHorizontal>
+              </InputPadder>
+            </>
           ) : null}
         </Section>
       </Card>

@@ -12142,6 +12142,9 @@
       },
       "by": {
         "label": "Por"
+      },
+      "copy": {
+        "tooltip": "Make My Own Copy"
       }
     },
     "editor": {
@@ -12539,6 +12542,10 @@
         },
         "ownerOption": {
           "disabledTooltip": "No se puede dejar de compartir con el propietario."
+        },
+        "allowCopy": {
+          "title": "Allow copies",
+          "description": "People who can use this agent can make their own private copy, including its instructions."
         }
       },
       "viewer": {
@@ -12615,6 +12622,39 @@
         },
         "public": {
           "label": "Disponible para tu organización"
+        },
+        "copiedFrom": {
+          "label": "Copied from {name}",
+          "versionLabel": "Copied from {name}, version {version}"
+        }
+      },
+      "copyAgent": {
+        "action": {
+          "label": "Make my own copy"
+        },
+        "confirm": {
+          "title": "Make my own copy",
+          "cancel": "Cancel",
+          "description": "Your copy of {name} is private to you, and you can change it as you like. It keeps the instructions, and only the knowledge and tools you can use now. Later changes to the original don't reach your copy."
+        },
+        "done": {
+          "title": "Your copy is ready",
+          "description": "{name} is private to you.",
+          "needsPublishing": "Test and publish it before you use it in Chat.",
+          "open": "Open my copy",
+          "close": "Done"
+        },
+        "leftOut": {
+          "title": "What was left out",
+          "libraries": "{count, plural, one {# Knowledge library} other {# Knowledge libraries}}",
+          "folders": "{count, plural, one {# folder} other {# folders}}",
+          "documents": "{count, plural, one {# document} other {# documents}}",
+          "files": "{count, plural, one {# uploaded file} other {# uploaded files}}",
+          "tools": "{count, plural, one {# tool} other {# tools}}",
+          "model": "The agent's model. Your copy uses the workspace default."
+        },
+        "failed": {
+          "message": "Couldn't copy the agent. Try again."
         }
       }
     },

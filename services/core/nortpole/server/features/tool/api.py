@@ -558,11 +558,8 @@ def update_tool_user_preferences(
     return ToolUserPreferences(enabled_in_chat=preference.enabled_in_chat)
 
 
-@router.get("", tags=PUBLIC_API_TAGS)
-def list_tools(
-    db_session: Session = Depends(get_session),
-    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-) -> list[ToolSnapshot]:
+def attachable_tools(db_session: Session, user: User) -> list[Tool]:
+    """The tools this user can put on an agent right now."""
     tools = get_tools(db_session, only_enabled=True, only_connected_mcp=True)
 
     # Attach catalog: omit MCP tools the user cannot put on a persona.
@@ -570,7 +567,7 @@ def list_tools(
         server.id for server in get_mcp_servers_accessible_to_user(user, db_session)
     }
 
-    filtered_tools: list[ToolSnapshot] = []
+    attachable: list[Tool] = []
     for tool in tools:
         if (
             tool.mcp_server_id is not None
@@ -591,8 +588,16 @@ def list_tools(
                 pass
 
         # All custom tools and available built-in tools are included
-        filtered_tools.append(ToolSnapshot.from_model(tool))
+        attachable.append(tool)
+    return attachable
 
+
+@router.get("", tags=PUBLIC_API_TAGS)
+def list_tools(
+    db_session: Session = Depends(get_session),
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+) -> list[ToolSnapshot]:
+    filtered_tools = [ToolSnapshot.from_model(tool) for tool in attachable_tools(db_session, user)]
     _stamp_default_chat_availability(filtered_tools, db_session)
     _stamp_personal_tool_preferences(filtered_tools, user, db_session)
 

@@ -442,10 +442,22 @@ class PersonaSnapshot(BaseModel):
         )
 
 
+class AgentOrigin(BaseModel):
+    """The agent a copy was made from. Sent only to people who can still see that agent."""
+
+    id: int
+    name: str
+    # The published version that was copied, when the original had one.
+    version: int | None = None
+
+
 # Model with full context on persona's internal settings
 # This is used for flows which need to know all settings
 class FullPersonaSnapshot(PersonaSnapshot):
     search_start_date: datetime | None = None
+    # Whether people who can use this agent may copy it.
+    allow_copy: bool = True
+    copied_from: AgentOrigin | None = None
     # Per-requesting-user context, set by the single-persona endpoint
     user_permission: PersonaAccessLevel | None = None
     admin_count: int = 0
@@ -509,6 +521,7 @@ class FullPersonaSnapshot(PersonaSnapshot):
                 for document_set_model in persona.document_sets
             ],
             search_start_date=persona.search_start_date,
+            allow_copy=persona.allow_copy,
             default_model_configuration_id=persona.default_model_configuration_id,
             active_release_version=persona.active_release_version,
             company_verified_version=(

@@ -4863,6 +4863,14 @@ class Persona(Base):
         viewonly=True,
         overlaps="groups",
     )
+    # Whether people who can use this agent may make their own copy of it.
+    allow_copy: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    # The agent this one was copied from, and its published version at the time. Shown only to people who can still
+    # see that agent.
+    copied_from_id: Mapped[int | None] = mapped_column(
+        ForeignKey("persona.id", name="fk_persona_copied_from", ondelete="SET NULL"), nullable=True
+    )
+    copied_from_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # EE only
     is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     # Level granted to the whole org when is_public is True

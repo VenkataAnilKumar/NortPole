@@ -1754,11 +1754,13 @@ def get_valid_model_names_for_persona(
 
 
 def get_valid_model_configuration_ids_for_persona(
-    persona: Persona,
+    persona: Persona | None,
     user: User,
     db_session: Session,
 ) -> set[int]:
     """Get the set of ModelConfiguration IDs that a user can access for this persona.
+
+    Without a persona: for a new agent, which no provider can have reserved a model for yet.
 
     Unlike `get_valid_model_names_for_persona`, this check is unambiguous when
     multiple providers expose a model with the same name.

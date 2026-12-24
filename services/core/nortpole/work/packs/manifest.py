@@ -216,6 +216,8 @@ class Manifest(_Strict):
     evaluation_cases: list[EvalCase] = Field(default_factory=list, max_length=100)
     guides: list[Guide] = Field(default_factory=list, max_length=20)
     agents: list[AgentSpec] = Field(default_factory=list, max_length=10)
+    # Whether people who can use this pack's chat agents may make their own copies, which are no longer tied to the pack.
+    copyable: bool = False
 
     @field_validator("id")
     @classmethod

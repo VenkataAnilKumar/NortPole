@@ -42,6 +42,7 @@ from nortpole.chat.agent_releases import (
 )
 from nortpole.configs.app_configs import DISABLE_VECTOR_DB
 from nortpole.configs.constants import PUBLIC_API_TAGS, FileOrigin, MilestoneRecordType
+from nortpole.db.agent_copies import copyable_agent_ids
 from nortpole.db.agent_preview import AgentPreviewDraft
 from nortpole.db.agent_releases import active_agent_release, lock_agent_release_state
 from nortpole.db.engine.sql_engine import get_session
@@ -93,7 +94,9 @@ from nortpole.server.features.persona.constants import (
     ADMIN_AGENTS_RESOURCE,
     AGENTS_RESOURCE,
 )
+from nortpole.server.features.persona.copying import AgentCopyResult, copy_agent, may_use
 from nortpole.server.features.persona.models import (
+    AgentOrigin,
     FullPersonaSnapshot,
     MinimalPersonaSnapshot,
     PersonaLabelCreate,
@@ -485,6 +488,16 @@ def create_persona(
     return persona_snapshot
 
 
+@basic_router.post("/{persona_id}/copy")
+def copy_persona(
+    persona_id: int,
+    user: User = Depends(require_permission(Permission.ADD_AGENTS, allow_scope=True)),
+    db_session: Session = Depends(get_session),
+) -> AgentCopyResult:
+    """Make the caller's own private copy of an agent they can use."""
+    return copy_agent(persona_id, user, db_session)
+
+
 # NOTE: This endpoint cannot update persona configuration options that
 # are core to the persona, such as its display priority and
 # whether or not the assistant is a built-in / default assistant
@@ -609,6 +622,8 @@ class PersonaShareRequest(BaseModel):
     is_public: bool | None = None
     public_permission: PersonaSharePermission | None = None
     label_ids: list[int] | None = None
+    # Whether people who can use the agent may copy it; the owner or an administrator decides. None leaves it alone.
+    allow_copy: bool | None = None
 
     @model_validator(mode="after")
     def _reject_legacy_and_leveled(self) -> "PersonaShareRequest":
@@ -656,6 +671,7 @@ def share_persona(
             is_public=persona_share_request.is_public,
             public_permission=persona_share_request.public_permission,
             label_ids=persona_share_request.label_ids,
+            allow_copy=persona_share_request.allow_copy,
         )
     except PermissionError as e:
         logger.exception("Failed to share persona")
@@ -895,6 +911,7 @@ def get_persona(
                 user, persona, db_session, user_group_ids=user_group_ids
             ),
             can_delete=is_owner_or_admin,
+            can_copy=persona.id in copyable_agent_ids(db_session, [persona]) and may_use(db_session, persona.id, user),
             # delete/publish also gate on ADD_AGENTS (GATE 1); edit/share don't
             holds_add_agents=has_permission(user, Permission.ADD_AGENTS)
             is not PermissionAuthority.NONE,
@@ -905,6 +922,10 @@ def get_persona(
                 user, Permission.FULL_ADMIN_PANEL_ACCESS
             ),
         )
+
+        if persona.copied_from_id is not None and may_use(db_session, persona.copied_from_id, user):
+            original = db_session.get_one(Persona, persona.copied_from_id)
+            snapshot.copied_from = AgentOrigin(id=original.id, name=original.name, version=persona.copied_from_version)
 
     snapshot.admin_count = get_active_admin_count(db_session)
     snapshot.ownership_vacant = persona_ownership_is_vacant(persona)
