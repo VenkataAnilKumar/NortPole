@@ -23,10 +23,15 @@ _MARKER = re.compile(r"\s*(?:>\s*)*(?:(?:[-*+•–]|\d{1,3}[.)])\s+)?(?:\[[ xX]
 _END = re.compile(r"(?:[.!?…]+[\"'”’»)*_]*(?:\s*\[\d{1,2}\])*(?=\s)|[。！？]+[”’」』）]*(?:\s*\[\d{1,2}\])*)")
 _ABBREVIATION = re.compile(r"(?:^|[\s(\"'])(?:e\.g|i\.e|cf|vs|approx|dr|mr|mrs|ms|prof|z\.\s?b|d\.\s?h|bzw|ca)\.$", re.IGNORECASE)
 _NUMBERED = re.compile(r"(?:^|[\s(\"'])(?:no|nr|art|sec|fig|para|pp?)\.$", re.IGNORECASE)
-_HASH_HEADING = re.compile(r"#{1,6}\s+\S")
+_CAPITAL_INSIDE = re.compile(r"[^\W\d_]*[A-Z]")  # a name such as iPhone can start a sentence
+_CITED_END = re.compile(r"\[\d{1,2}\][\s.!?…\"'”’»)*_]*$")
+# With or without a section number: "2.", "2)" or "2.1", which a figure such as "2.5 percent" is not.
+_HASH_HEADING = re.compile(r"#{1,6}\s+(?=\S)(?:\d{1,3}[.)]\s+|\d{1,3}(?:\.\d{1,3})+\.?\s+(?=[^\W\d_a-zß-öø-ÿ]))?(.*)")
+_YEAR = re.compile(r"\b(?:19|20)\d\d\b")
 _BOLD_HEADING = re.compile(r"\*\*[^*\d]+\*\*:?")
 _TABLE_RULE = re.compile(r"\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*")
 _MAX_BOLD_HEADING_WORDS = 6
+_MAX_HASH_HEADING_WORDS = 8
 
 KEEP = "keep"
 REMOVE = "remove"
@@ -38,8 +43,8 @@ def _sentences(line: str) -> list[tuple[int, int]]:
     start = 0
     for m in _END.finditer(line):
         rest = line[m.end():].lstrip()
-        if not rest or rest[0].islower():
-            continue
+        if not rest or (rest[0].islower() and not _ends_with_citation(line[start:m.end()]) and not _CAPITAL_INSIDE.match(rest)):
+            continue  # more likely an abbreviation than an end
         before = line[max(start, m.end() - 12):m.end()]  # longer than any abbreviation
         if _ABBREVIATION.search(before) or (rest[0].isdigit() and _NUMBERED.search(before)):
             continue
@@ -50,6 +55,10 @@ def _sentences(line: str) -> list[tuple[int, int]]:
     return spans
 
 
+def _ends_with_citation(sentence: str) -> bool:
+    return _CITED_END.search(sentence) is not None
+
+
 def _is_heading(text: str, next_line: str) -> bool:
     if _CITE.search(text):
         return False
@@ -57,8 +66,10 @@ def _is_heading(text: str, next_line: str) -> bool:
         return "-" in next_line and _TABLE_RULE.fullmatch(next_line) is not None
     if text.rstrip("*_ ").endswith((".", "!", "?", "。", "！", "？")):
         return False  # a statement, whatever it is dressed as
-    if _HASH_HEADING.match(text):
-        return True
+    if heading := _HASH_HEADING.match(text):
+        # A figure or a long line says something. A section number and a year do not.
+        words = _YEAR.sub("", heading.group(1))
+        return not any(ch.isdigit() for ch in words) and len(words.split()) <= _MAX_HASH_HEADING_WORDS
     return _BOLD_HEADING.fullmatch(text) is not None and len(text.split()) <= _MAX_BOLD_HEADING_WORDS
 
 
@@ -131,12 +142,13 @@ def visible_text(claims: list[dict[str, Any]] | None, label_unsupported: bool = 
 
 
 def carry_decisions(new: list[dict[str, Any]], old: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
-    """Keep the owner's decision only for sentences whose text is unchanged; any new
-    or edited sentence needs a fresh decision."""
-    decided = {c["text"]: c.get("decision") for c in (old or []) if c["status"] == "unsupported" and c.get("decision")}
+    """Keep what the owner decided to keep, for sentences whose text is unchanged; any new or edited sentence needs a
+    fresh decision. A removal is never carried: the owner did not see that sentence in the text they saved, so the same
+    words in it are another sentence, or are back on purpose."""
+    decided = {c["text"] for c in (old or []) if c["status"] == "unsupported" and c.get("decision") == KEEP}
     for c in new:
         if c["status"] == "unsupported" and c["text"] in decided:
-            c["decision"] = decided[c["text"]]
+            c["decision"] = KEEP
     kept = {c["text"]: c["reason"] for c in (old or []) if c["status"] == "supported" and c.get("decision") == KEEP}
     for c in new:
         if c["status"] == "supported" and c["text"] in kept:

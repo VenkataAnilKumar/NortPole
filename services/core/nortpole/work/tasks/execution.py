@@ -26,6 +26,7 @@ from nortpole.error_handling.exceptions import NortPoleError
 from nortpole.governance.route_policy.audit import record_audit
 from nortpole.utils.audit import AuditAction, AuditOutcome
 from nortpole.utils.logger import setup_logger
+from nortpole.work.model_use import counted_for
 from nortpole.work.packs.guidance import auto_repair_for
 from nortpole.work.run_queue import PLAN, STALE_SECONDS, Job
 from nortpole.work.tasks.api import PLAN_CRASHED, _enforce_pack_requirements, _move, _refuse_if_withheld, new_version, write_plan
@@ -194,7 +195,8 @@ class _TaskJobs:
                 return
             try:
                 _enforce_pack_requirements(db, task, user)
-                self._work(db, job, task, user)
+                with counted_for(user, f"task_{self.name}"):
+                    self._work(db, job, task, user)
             except _Replaced:
                 logger.info("stopped a task run that was cancelled or replaced task_id=%s", job.id)
             except NortPoleError as e:

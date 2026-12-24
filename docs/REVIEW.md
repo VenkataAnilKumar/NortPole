@@ -865,3 +865,26 @@ The German job last ran before one sentence was added to the prompt. The runs le
 - Group managers whose rights cover only their own groups can't use the panel for an agent they manage unless they may also create agents.
 
 **Not tested:** a stronger model, a drafted agent in Test in Chat, a search index, and people using it for a real job. The review was done by the author.
+
+## Independent review of steps 0 to 6, 2026-12-24
+
+A separate session reviewed steps 0 to 6 of the [agent quality and catalog plan](07-implementation/NortPole_Agent-Quality-and-Catalog-Plan.md) as they are in `main`, without having written them. It ran the same kind of model as the author, so it can share the author's blind spots; it does not replace a person. It found no Blocker and no access leak, two Major and six Minor problems. The author checked each one in the code, and all eight were real. All are fixed.
+
+| # | Severity | Finding | Fix |
+| --- | --- | --- | --- |
+| 1 | Major | Claim checks and rewrites ignored the administrator's token and spend limits, and their use was not recorded. The same was true of plans, relevance checks, drafts, scheduled plans and pack evaluations. | `work/model_use.py`: every such call is recorded for the person it is made for. The limits are checked at the click, and again before each step that asks a model. |
+| 2 | Major | After keeping one of two identical sentences and removing the other, any edit of the draft deleted the kept one. A removed sentence that was typed again was dropped without a word. | An edit carries over only the decision to keep. |
+| 3 | Minor | An index added with the agent page blocked new chats while it was built, and nothing used it. | No longer built; migration `e3a6c5d18f27` drops it where it exists, without blocking. |
+| 4 | Minor | An uncited statement needed no decision when it followed a citation and began with a small letter ("iPhones are excluded"), or was written as a `#` heading. | Such a sentence is split off. A `#` heading with a figure or more than eight words is a claim; section numbers and years are allowed. |
+| 5 | Minor | The quote shown for a claim could be cut in the wrong place after letters such as the Turkish İ. | The position is taken from the original text. |
+| 6 | Minor | No test covered the second check of a pack's requirements, when waiting work starts. | Tested for a plan, a run and a check with a revoked signer. |
+| 7 | Minor | Two inaccurate texts on the drafts page. | Corrected, and the same label on the workflow runs page. |
+| 8 | Minor | The admin overview left out drafts that were being checked or rewritten. | Counted as waiting for review. |
+
+**What a person sees at a limit.** The click is refused with the reason. Work that was already waiting ends with the same reason: a plan or run fails and can be started again, a check leaves the sentences "Not checked", and a rewrite leaves the draft as it was. An evaluation that a limit stops records no result, so the pack's last one stands. A limit is not checked between the calls of one step, so a long check can go somewhat over it, as a long chat answer can.
+
+**A change for administrators:** this use now appears in the usage reports and counts toward the limits, so totals go up although people do nothing new. Only the amounts are traced; the prompts, which hold passages from documents, are not.
+
+**Tests.** 8 new database tests with real limits and usage records, 1 for the overview, and 20 more unit test cases. Each part of the fixes was removed in turn, 27 in all, and the tests caught every one. The full database suite: 366 passed, 150 skipped, and the same 4 failures as before, which need a search index. The CI set: 689 passed. The migrations ran down and up, with and without the old index. On the local 7B model, a real plan and a real check were recorded for their owner.
+
+**Not checked,** by the reviewer or since: the whole flow as a signed-out or second person over HTTP, the pages in a browser, a killed server with real runs, several API servers at once, an upgrade with several tenants, the accuracy of the claim checker on a strong model, and runs longer than five minutes. The two corrected texts were not looked at in a browser.

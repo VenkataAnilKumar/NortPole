@@ -3498,8 +3498,6 @@ class ChatSession(Base):
             "nortpolebot_flow",
             desc("time_updated"),
         ),
-        # Backs the count of an agent's recent chats on its page.
-        Index("ix_chat_session_persona_id_time_created", "persona_id", "time_created"),
     )
 
     id: Mapped[UUID] = mapped_column(

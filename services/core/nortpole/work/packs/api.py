@@ -17,6 +17,7 @@ from nortpole.db.enums import Permission
 from nortpole.db.models import User
 from nortpole.error_handling.error_codes import NortPoleErrorCode
 from nortpole.error_handling.exceptions import NortPoleError
+from nortpole.work.model_use import refuse_over_limit
 from nortpole.work.packs.chat_agents import stage_pack_chat_agent
 from nortpole.work.packs.manifest import Manifest, canonical_bytes, digest, version_key
 from nortpole.work.packs import ownership
@@ -490,6 +491,7 @@ def evaluate_version(
     model = current_model(db_session)
     if model is None:
         raise NortPoleError(NortPoleErrorCode.INVALID_INPUT, "There is no default model to evaluate on.")
+    refuse_over_limit(db_session, user)
     if not evaluation_runs.queue(db_session, user, pack_id, version, model.id, model.name, len(manifest.evaluation_cases)):
         raise NortPoleError(NortPoleErrorCode.CONFLICT, "This version is already being evaluated on the model in use.")
     run_queue.wake()

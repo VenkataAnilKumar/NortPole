@@ -55,7 +55,7 @@ const STATE_LABEL: Record<State, string> = {
   plan_accepted: "Plan accepted",
   plan_failed: "Plan failed",
   running: "Running",
-  reworking: "Checking the draft",
+  reworking: "Working on the draft",
   draft_ready: "Draft ready",
   run_failed: "Run failed",
   approved: "Approved",
@@ -465,7 +465,7 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
           <LeftOutSources check={task.draft_check} />
           <p className="mt-3 text-xs text-text-03">
             {task.state === "approved"
-              ? `You approved exactly this draft${task.approved_at ? ` on ${new Date(task.approved_at).toLocaleString()}` : ""}. Export checks your access to each cited source again.`
+              ? `You approved exactly this draft${task.approved_at ? ` on ${new Date(task.approved_at).toLocaleString()}` : ""}. Export checks again that you can open every source of its run.`
               : "Only sources you can open were used. Approving covers exactly this draft; a new run needs a new approval."}
           </p>
           {task.can_repair && !editingDraft && !choosing && !task.withheld && (

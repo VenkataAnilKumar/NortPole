@@ -1,6 +1,7 @@
 """The agent page
 
-Adds an optional note to a published version, and the index that counts an agent's recent chats.
+Adds an optional note to a published version. It first also built an index on chat_session, which blocked chats while it
+was built and which no query used; e3a6c5d18f27 removes it where that happened.
 
 Revision ID: c4d9a7e15b83
 Revises: b8e3f1a62d57
@@ -18,9 +19,7 @@ depends_on = None
 
 def upgrade() -> None:
     op.add_column("agent_release", sa.Column("change_note", sa.Text(), nullable=True))
-    op.create_index("ix_chat_session_persona_id_time_created", "chat_session", ["persona_id", "time_created"])
 
 
 def downgrade() -> None:
-    op.drop_index("ix_chat_session_persona_id_time_created", table_name="chat_session")
     op.drop_column("agent_release", "change_note")

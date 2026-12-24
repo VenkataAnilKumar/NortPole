@@ -121,3 +121,40 @@ def test_a_draft_saved_before_layout_was_stored_reads_as_before() -> None:
            {"i": 2, "text": "C.", "cites": [], "status": "unsupported", "decision": "keep"}]
     assert visible_text(old) == "A [1]. C."
     assert visible_text(old, label_unsupported=True) == "A [1]. C. _(unsupported)_"
+
+
+def test_an_edit_never_removes_a_sentence_by_an_earlier_decision() -> None:
+    """The same words twice, one kept and one removed: the text the owner saves holds the kept one."""
+    old = split_claims("Fees apply. Costs are 5 [1]. Fees apply.")
+    old[0]["decision"], old[2]["decision"] = "keep", "remove"
+    edited = visible_text(old) + " New words [1]."
+    assert visible_text(carry_decisions(split_claims(edited), old)) == edited == "Fees apply. Costs are 5 [1]. New words [1]."
+    # A removed sentence that the owner types again is back, and needs a new decision.
+    old = split_claims("Costs are 5 [1]. Fees apply.")
+    old[1]["decision"] = "remove"
+    new = carry_decisions(split_claims("Costs are 5 [1]. Fees apply."), old)
+    assert [c["decision"] for c in new] == [None, None] and open_unsupported(new) == 1
+
+
+@pytest.mark.parametrize(("text", "statuses"), [
+    ("Refunds take 5 days [1]. iPhones are excluded from this.", ["supported", "unsupported"]),
+    ("Refunds take 5 days [1]. all other items are excluded.", ["supported", "unsupported"]),
+    ("Refunds take 5 days. [1] all other items are excluded.", ["supported", "unsupported"]),
+    ("**Refunds take 5 days [1].** all other items are excluded.", ["supported", "unsupported"]),
+    ("Refunds are free. iPhones are excluded [1].", ["unsupported", "supported"]),
+    ("It takes approx. five days [1].", ["supported"]),
+    ("Pay the fee incl. taxes within 5 days [1].", ["supported"]),
+])
+def test_a_small_first_letter_does_not_hide_a_statement(text: str, statuses: list[str]) -> None:
+    assert [c["status"] for c in split_claims(text)] == statuses
+    assert visible_text(split_claims(text)) == text
+
+
+@pytest.mark.parametrize(("line", "status"), [
+    ("## Meals are capped at 40 euros", "unsupported"),
+    ("## 40 euros is the limit", "unsupported"), ("## 2.5 percent for everyone", "unsupported"),
+    ("### Every employee may claim travel costs without asking a manager first", "unsupported"),
+    ("## 2. Travel rules", "heading"), ("### 2.1 Travel rules", "heading"), ("## Travel rules 2026", "heading"), ("## Regeln für Reisen ins Ausland", "heading"),
+])
+def test_a_hash_heading_that_says_something_is_a_claim(line: str, status: str) -> None:
+    assert [s for _, s in _texts(line)] == [status]

@@ -635,7 +635,7 @@ Tick a phase only when its review has passed and its fixes are done.
 | 7 Company marketplace | [ ] | [ ] | [ ] | [ ] | [ ] |
 | 8 Agent teams | [ ] | [ ] | [ ] | [ ] | [ ] |
 
-Steps 0 to 2 (2026-12-23) and steps 3 to 6 (2026-12-24) are built ([REVIEW](../REVIEW.md)), but only their author has reviewed them, and neither the accuracy of step 1 nor the quality of the sentences step 2 writes has been measured. Steps 0 to 2 were checked against the code once, by the author (section 16). That does not count as the independent review section 2 asks for, so nothing is ticked.
+Steps 0 to 2 (2026-12-23) and steps 3 to 6 (2026-12-24) are built ([REVIEW](../REVIEW.md)), and neither the accuracy of step 1 nor the quality of the sentences step 2 writes has been measured. A separate session reviewed the code of steps 0 to 6 on 2026-12-24: two Major and six Minor findings, all fixed the same day ([REVIEW](../REVIEW.md), "Independent review of steps 0 to 6"). Nothing is ticked yet: the reviewer has not confirmed the fixes, and it did not check the pages in a browser or measure accuracy.
 
 ## 15. Decisions for the owner
 

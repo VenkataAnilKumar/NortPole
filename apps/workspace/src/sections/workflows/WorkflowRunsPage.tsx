@@ -75,7 +75,7 @@ const TASK_STATUS: Record<string, string> = {
   plan_accepted: "Plan accepted",
   plan_failed: "Plan failed",
   running: "Running",
-  reworking: "Checking the draft",
+  reworking: "Working on the draft",
   draft_ready: "Draft ready",
   run_failed: "Failed",
   approved: "Complete",
