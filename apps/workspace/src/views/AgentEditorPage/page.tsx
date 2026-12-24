@@ -86,6 +86,7 @@ import { MCPServerCard } from "@/lib/mcp/components";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import AgentVersions, { useAgentVersions } from "./AgentVersions";
 import AgentTemplatePicker from "./AgentTemplatePicker";
+import DescribeAgentPanel from "./DescribeAgentPanel";
 import { AGENT_PILOTS, type AgentPilotKind } from "@/lib/agents/pilots";
 import { isDateInFuture } from "@/lib/dateUtils";
 import {
@@ -1332,6 +1333,7 @@ export default function AgentEditorPage({
                           : t("editor.header.createTitle")
                       }
                       cancel
+                      stackActionsOnMobile
                       actions={[
                         <Tooltip
                           key="preview"
@@ -1390,6 +1392,9 @@ export default function AgentEditorPage({
 
                     {/* Agent Form Content */}
                     <SettingsLayouts.Body>
+                      {!packSource && hasPermission(permissions, Permission.ADD_AGENTS) && (!existingAgent || can(existingAgent, "edit")) && (
+                        <DescribeAgentPanel mayChooseTemplate={!existingAgent && !values.pilot && !previewHasActions && !previewHasAttachments} />
+                      )}
                       {!existingAgent && (
                         <AgentTemplatePicker
                           value={values.pilot}

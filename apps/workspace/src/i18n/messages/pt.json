@@ -12740,6 +12740,57 @@
         "published": "Published {date}",
         "noNote": "No note about what changed."
       }
+    },
+    "describe": {
+      "title": "Describe the job",
+      "help": "Say in your own words what the agent should do, who will use it and what it must not do. You get a filled-in form to check.",
+      "placeholder": "For example: Answer questions from employees about leave and travel expenses, using our HR policies only. If the answer isn't there, send them to the HR team.",
+      "changeTitle": "Ask for a change",
+      "changeHelp": "Say what should be different. You see each change before it is made.",
+      "changePlaceholder": "For example: Keep answers under five sentences.",
+      "fill": "Fill in the form",
+      "suggest": "Suggest changes",
+      "again": "Try again",
+      "working": "Writing a suggestion. On a slow model this can take a few minutes.",
+      "stop": "Stop",
+      "stopped": "Stopped. The form is unchanged.",
+      "failed": "No suggestion could be made. The form is unchanged.",
+      "questions": "A few questions first. Answer the ones that matter.",
+      "answer": "Continue",
+      "skip": "Skip the questions",
+      "changes": "{count, plural, one {# suggested change} other {# suggested changes}}",
+      "noChanges": "Nothing to change was suggested. Try saying it another way.",
+      "never": "Nothing is saved yet. Sharing, publishing, the model and tools of connected services stay as they are.",
+      "noLibrary": "No Knowledge library was suggested. If the agent needs one, choose it under Knowledge.",
+      "apply": "{count, plural, one {Apply # change} other {Apply # changes}}",
+      "discard": "Discard",
+      "applied": "Applied to the form. Check it, then save.",
+      "undo": "Undo",
+      "undone": "Undone. The form is as it was.",
+      "undoneExcept": "{count, plural, one {Undone, except # part that you changed since.} other {Undone, except # parts that you changed since.}}",
+      "field": {
+        "name": "Name",
+        "description": "Description",
+        "instructions": "Instructions",
+        "starters": "Conversation starters"
+      },
+      "removed": "Removed",
+      "added": "Added",
+      "why": "Why: {reason}",
+      "addLibrary": "Use the library {name}",
+      "removeLibrary": "Stop using the library {name}",
+      "addTool": "Turn on {name}",
+      "removeTool": "Turn off {name}",
+      "useTemplate": "Use the {name} template instead of a plain agent",
+      "notWithTemplate": "Not possible together with the template.",
+      "template": {
+        "research": "Research",
+        "document-analysis": "Document Analysis",
+        "reporting": "Reporting",
+        "spreadsheet-analysis": "Spreadsheet Analysis",
+        "meeting-recap": "Meeting Recap"
+      },
+      "optional": "Not everything is ticked. Tick the rest only if the job needs it."
     }
   },
   "auth": {

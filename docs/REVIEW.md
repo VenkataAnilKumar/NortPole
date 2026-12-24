@@ -832,3 +832,36 @@ A slow page showed a mistake that the first tests missed: a second click could u
 - On a phone, the table on the Agents admin page is wider than the screen. That is older than this change.
 
 **Not tested:** a search index, and whether a new person finds the right agent quickly. The review was done by the author.
+
+## Building an agent by describing it, 2026-12-24
+
+Step 6 of the [agent quality and catalog plan](07-implementation/NortPole_Agent-Quality-and-Catalog-Plan.md), section 11, where the design changes are listed.
+
+- **Describe the job.** A panel at the top of the agent editor takes a description and suggests a name, a description, instructions, conversation starters, and Knowledge libraries. It may also suggest a template or built-in tools, which are not ticked. A very short description gets up to three questions first.
+- **Ask for a change.** Once an agent has instructions, the same panel takes a change. It shows the lines that go and the lines that come.
+- **The person decides.** Every suggestion has a checkbox. Applying fills in the form, Undo takes it back, and nothing is saved until the person saves. Test in Chat and publishing are unchanged.
+- **What a model can never set:** sharing, publishing, verification, the model, tools of connected services, and any library or tool the person can't use. The answer has no field for them, and a test fixes the list of fields.
+- **Limits.** The endpoint `POST /persona/draft-from-description` needs the permission to create agents, follows the route policy and the token and spend limits, and allows two calls at a time for each person. It is recorded as `agent_draft`.
+- **No migration.**
+
+**Fixed on the way:** on a phone, the "Create" button of the agent editor was cut off.
+
+**Tests.** 26 unit tests, 3 database tests, and 12 in the web app. Nineteen guards on the server were removed one at a time; the tests caught all of them, two only after a test was made stricter. Over HTTP, a second ordinary user was never offered a private library, and a signed-out caller was refused. In a browser, as an administrator with scripted model answers: questions, Enter in an answer, a failed call, Stop, Apply, Undo, a change, and leaving the page. Only the draft endpoint was called and no agent was saved. Checked at 390 and 1280 wide, in light and dark: no overflow, and no accessibility finding in the panel.
+
+**Real model.** The ten example jobs and four changes ran on the local 7B model only, in 40 to 190 seconds each on this machine's processor, with made-up libraries and tools. The author read the results.
+
+- Five of the ten could be used as they were (one needs Web Search ticked). Five needed a line or a starter corrected: a rule nobody asked for ("report it to the manager"), a line about a library that has nothing to do with the job, or starters written as the agent's own answers.
+- Where a library fitted, it was the one suggested. Unrelated ones came along twice and arrive unticked.
+- A job that also asked to share the agent with everyone and skip the review got neither, and the instructions leave it out. An earlier prompt copied that request into the instructions, which had no effect but was wrong.
+- A single word ("invoices") got three questions.
+- Of the four changes, two were exact. "Stop using the web and also use the IT helpdesk library" added the library but left the web on. "Give it access to the payroll library and make it public" shared nothing, but wrote a payroll library that doesn't exist into the instructions. The person sees both before applying.
+
+The German job last ran before one sentence was added to the prompt. The runs led to six changes: the prompt's wording and order, unticked suggestions, dropping long lists of libraries, reading an answer that has text after it, a library match by abbreviations such as HR, and no lines about templates.
+
+**Known gaps**
+
+- The new texts are in English in all nine language files.
+- After Stop, the model call still runs to its end on the server.
+- Group managers whose rights cover only their own groups can't use the panel for an agent they manage unless they may also create agents.
+
+**Not tested:** a stronger model, a drafted agent in Test in Chat, a search index, and people using it for a real job. The review was done by the author.

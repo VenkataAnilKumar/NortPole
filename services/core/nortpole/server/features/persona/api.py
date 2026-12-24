@@ -100,6 +100,7 @@ from nortpole.server.features.persona.constants import (
     AGENTS_RESOURCE,
 )
 from nortpole.server.features.persona.copying import AgentCopyResult, copy_agent, may_use
+from nortpole.server.features.persona.drafting import AgentDraftProposal, AgentDraftRequest, draft_agent
 from nortpole.server.features.persona.models import (
     AgentOrigin,
     FullPersonaSnapshot,
@@ -112,6 +113,7 @@ from nortpole.server.features.persona.models import (
 from nortpole.server.manage.llm.api import get_valid_model_configuration_ids_for_persona
 from nortpole.server.manage.llm.provider_cache import invalidate_provider_listing_cache
 from nortpole.server.models import DisplayPriorityRequest
+from nortpole.server.query_and_chat.token_limit import check_token_rate_limits
 from nortpole.server.settings.store import load_settings
 from nortpole.tools.constants import SEARCH_TOOL_ID
 from nortpole.utils.logger import setup_logger
@@ -395,6 +397,17 @@ def _sniff_avatar_mime_type(header: bytes) -> str | None:
 
 
 """Endpoints for all"""
+
+
+@basic_router.post("/draft-from-description")
+def draft_agent_from_description(
+    body: AgentDraftRequest,
+    user: User = Depends(require_permission(Permission.ADD_AGENTS)),
+    db_session: Session = Depends(get_session),
+) -> AgentDraftProposal:
+    """Proposes values for the agent form. Saves nothing."""
+    check_token_rate_limits(user)
+    return draft_agent(body, user, db_session)
 
 
 @basic_router.post("/preview")
