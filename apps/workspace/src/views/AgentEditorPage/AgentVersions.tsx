@@ -4,7 +4,7 @@ import { ResponsiveLayout } from "@opal/layouts";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
-import { Button, Card, Modal } from "@opal/components";
+import { Button, Card, InputTextArea, Modal } from "@opal/components";
 import { toast } from "@opal/layouts";
 import { parseErrorDetail } from "@/lib/agents/svc";
 import { useAppPosition } from "@/lib/navigation/hooks";
@@ -31,6 +31,7 @@ interface PublishedAgentVersion {
   published_at: string;
   is_active: boolean;
   withdrawn_at: string | null;
+  change_note?: string | null;
   verified_at?: string | null;
 }
 
@@ -106,12 +107,14 @@ export default function AgentVersions({
   const appPosition = useAppPosition();
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<PublishReview | RestoreReview | null>(null);
+  const [note, setNote] = useState("");
   const testedDraft = state.tests.find((test) => test.matches_draft);
   const canReview =
     state.can_publish && !state.enrollment_blocked && Boolean(state.audience_revision);
 
   function reviewTest(test: AgentTest) {
     if (!canReview || !test.matches_draft || !state.audience_revision) return;
+    setNote("");
     setReview({
       kind: "publish",
       test,
@@ -144,6 +147,7 @@ export default function AgentVersions({
         (agent) => (agent ? { ...agent, ...agentFields } : agent),
         { revalidate: false },
       ),
+      mutate(SWR_KEYS.agentAbout(agentId)),
     ]);
   }
 
@@ -182,6 +186,7 @@ export default function AgentVersions({
         test_response_id: review.test.response_id,
         expected_next_version: review.nextVersion,
         expected_audience_revision: review.audienceRevision,
+        ...(note.trim() && { change_note: note.trim() }),
       },
       review.activeVersion,
     );
@@ -347,6 +352,9 @@ export default function AgentVersions({
                 · {new Date(version.published_at).toLocaleDateString()}
               </summary>
               <ResponsiveLayout display="flex" className="mt-2 flex-col gap-2">
+                {version.change_note && (
+                  <p className="break-words text-sm text-text-05">{version.change_note}</p>
+                )}
                 {configurationDetails(version.configuration)}
                 {version.verified_at && <AgentVerificationBadge version={version.version} />}
                 {state.can_verify &&
@@ -433,6 +441,23 @@ export default function AgentVersions({
                     })}
                   </h3>
                   {configurationDetails(review.test.configuration)}
+                  <ResponsiveLayout display="flex" className="w-full flex-col gap-1">
+                    <label htmlFor="agent-change-note" className="font-medium text-text-05">
+                      {t("changeNote.title")}
+                    </label>
+                    <InputTextArea
+                      id="agent-change-note"
+                      aria-describedby="agent-change-note-help"
+                      rows={2}
+                      maxLength={300}
+                      variant={busy ? "disabled" : "primary"}
+                      value={note}
+                      onChange={(event) => setNote(event.target.value)}
+                    />
+                    <p id="agent-change-note-help" className="text-sm text-text-03">
+                      {t("changeNote.description")}
+                    </p>
+                  </ResponsiveLayout>
                 </>
               )}
             </Modal.Body>

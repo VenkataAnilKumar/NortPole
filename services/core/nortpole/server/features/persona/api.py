@@ -90,6 +90,7 @@ from nortpole.file_store.serving import (
     resolve_inline_disposition,
 )
 from nortpole.server.documents.models import PaginatedReturn
+from nortpole.server.features.persona.about import AgentAbout, about_agent
 from nortpole.server.features.persona.constants import (
     ADMIN_AGENTS_RESOURCE,
     AGENTS_RESOURCE,
@@ -418,6 +419,16 @@ def get_agent_versions(
     db_session: Session = Depends(get_session),
 ) -> AgentReleaseState:
     return get_agent_release_state(persona_id, user, db_session)
+
+
+@basic_router.get("/{persona_id}/about")
+def get_agent_about(
+    persona_id: int,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> AgentAbout:
+    """What the agent page shows to everyone who can use the agent."""
+    return about_agent(persona_id, user, db_session)
 
 
 @basic_router.get("/{persona_id}/pilot-input")

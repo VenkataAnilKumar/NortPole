@@ -10,7 +10,7 @@ from nortpole.error_handling.error_codes import NortPoleErrorCode
 from nortpole.error_handling.exceptions import NortPoleError
 from nortpole.work.packs.integrity import check_version
 from nortpole.work.packs.manifest import AgentSpec, Manifest
-from nortpole.work.packs.models import NortPolePackSigner, NortPolePackVersion
+from nortpole.work.packs.models import NortPolePackEvaluation, NortPolePackSigner, NortPolePackVersion
 
 
 def pack_chat_definition(
@@ -34,6 +34,13 @@ def pack_chat_definition(
     if agent is None:
         raise NortPoleError(NortPoleErrorCode.NOT_FOUND, "This signed pack agent is unavailable for Chat.")
     return manifest, agent
+
+
+def pack_evaluations(db: Session, source: PackAgentSource) -> list[NortPolePackEvaluation]:
+    """The results of exactly this pack version, newest first: one for each model it was evaluated on."""
+    return list(db.scalars(select(NortPolePackEvaluation).where(
+        NortPolePackEvaluation.pack_id == source.pack_id, NortPolePackEvaluation.version == source.version,
+    ).order_by(NortPolePackEvaluation.run_at.desc())))
 
 
 def versions_open_to_copying(db: Session, versions: set[tuple[str, str]]) -> set[tuple[str, str]]:

@@ -2396,30 +2396,6 @@
         }
       }
     },
-    "agentStats": {
-      "chart": {
-        "description": "Por dia no intervalo selecionado",
-        "title": "Mensagens e usuários únicos"
-      },
-      "empty": {
-        "message": "Nenhum dado encontrado para este agente no intervalo de datas selecionado."
-      },
-      "fetchFailed": {
-        "message": "Falha ao buscar as estatísticas do agente."
-      },
-      "permissionDenied": {
-        "message": "Você não tem permissão para ver estas estatísticas."
-      },
-      "totalMessages": {
-        "label": "Total de mensagens"
-      },
-      "totalUniqueUsers": {
-        "label": "Total de usuários únicos"
-      },
-      "unknownError": {
-        "message": "Ocorreu um erro desconhecido"
-      }
-    },
     "agents": {
       "collapsibleSection": {
         "collapse": {
@@ -2566,140 +2542,6 @@
         "submitButton": {
           "label": "Remover da lista"
         }
-      }
-    },
-    "analytics": {
-      "agentChart": {
-        "description": "Mensagens e usuários únicos por dia para o agente selecionado",
-        "empty": "Nenhum dado encontrado para o agente selecionado neste período.",
-        "error": "Falha ao buscar os dados do agente.",
-        "selectPrompt": "Selecione um agente para ver as análises.",
-        "series": {
-          "messages": {
-            "label": "Mensagens"
-          },
-          "uniqueUsers": {
-            "label": "Usuários únicos"
-          }
-        },
-        "title": "Análises do agente"
-      },
-      "agentPicker": {
-        "empty": {
-          "label": "Nenhum agente corresponde a essa pesquisa"
-        },
-        "placeholder": "Selecione um agente para exibir",
-        "search": {
-          "placeholder": "Pesquisar agentes..."
-        }
-      },
-      "feedbackChart": {
-        "description": "Curtidas / Descurtidas ao longo do tempo",
-        "empty": "Nenhum feedback no período selecionado.",
-        "error": "Falha ao buscar os dados de feedback.",
-        "series": {
-          "negative": {
-            "label": "Feedback negativo"
-          },
-          "positive": {
-            "label": "Feedback positivo"
-          }
-        },
-        "title": "Feedback"
-      },
-      "page": {
-        "description": "Entenda como seu espaço de trabalho usa o {appName} em consultas, feedback e agentes."
-      },
-      "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "Escolha o fim do período"
-          },
-          "pickStart": {
-            "label": "Escolha o início do período"
-          }
-        },
-        "description": "Exporte o uso por usuário como um ZIP de arquivos CSV. Os relatórios são gerados em segundo plano e ficam disponíveis aqui.",
-        "empty": {
-          "description": "Ainda não há relatórios. Escolha um período e gere o primeiro."
-        },
-        "generateButton": {
-          "label": "Gerar relatório",
-          "pendingLabel": "Gerando…"
-        },
-        "listError": {
-          "title": "Falha ao carregar os relatórios de uso."
-        },
-        "pendingRow": {
-          "description": "{range} · geralmente pronto em menos de um minuto",
-          "slowDescription": "Ainda em processamento. Você pode sair desta página; o relatório vai aparecer aqui.",
-          "title": "Preparando relatório…"
-        },
-        "period": {
-          "allTime": {
-            "label": "Todo o período"
-          },
-          "custom": {
-            "label": "Período personalizado…"
-          },
-          "last30Days": {
-            "label": "Últimos 30 dias"
-          },
-          "last3Months": {
-            "label": "Últimos 3 meses"
-          },
-          "last7Days": {
-            "label": "Últimos 7 dias"
-          },
-          "today": {
-            "label": "Hoje"
-          }
-        },
-        "row": {
-          "description": "Gerado por {requestor} · {time}",
-          "downloadButton": {
-            "ariaLabel": "Baixar relatório de {label}",
-            "tooltip": "Baixar ZIP"
-          },
-          "systemRequestor": {
-            "label": "sistema"
-          }
-        },
-        "title": "Relatórios de uso",
-        "toasts": {
-          "ready": "Relatório de uso pronto.",
-          "startFailed": "Falha ao iniciar a geração do relatório: {message}",
-          "timedOut": "A geração do relatório está demorando muito. Tente novamente ou volte mais tarde.",
-          "unknownError": "erro desconhecido"
-        }
-      },
-      "slackChannelChart": {
-        "description": "Total de consultas x resolvidas automaticamente",
-        "empty": "Nenhuma atividade do NortPoleBot neste espaço de trabalho no período selecionado.",
-        "error": "Falha ao buscar os dados do NortPoleBot.",
-        "series": {
-          "autoResolved": {
-            "label": "Resolvidas automaticamente"
-          },
-          "totalQueries": {
-            "label": "Total de consultas"
-          }
-        },
-        "title": "Canal do Slack"
-      },
-      "usageChart": {
-        "description": "Uso ao longo do tempo",
-        "empty": "Nenhuma consulta no período selecionado.",
-        "error": "Falha ao buscar os dados de uso.",
-        "series": {
-          "queries": {
-            "label": "Consultas"
-          },
-          "uniqueUsers": {
-            "label": "Usuários únicos"
-          }
-        },
-        "title": "Uso"
       }
     },
     "billing": {
@@ -12137,9 +11979,6 @@
       "unpin": {
         "tooltip": "Desafixar da barra lateral"
       },
-      "viewStats": {
-        "tooltip": "Ver estatísticas do agente"
-      },
       "by": {
         "label": "Por"
       },
@@ -12201,7 +12040,11 @@
         "cutoff": "Data limite de pesquisa · {date}",
         "replacesPrompt": "Substitui o prompt do espaço de trabalho",
         "includesDate": "Inclui a data atual",
-        "reminders": "Lembretes · {text}"
+        "reminders": "Lembretes · {text}",
+        "changeNote": {
+          "title": "What changed? (optional)",
+          "description": "Everyone who can use the agent can read this note."
+        }
       },
       "preview": {
         "label": "Testar no chat",
@@ -12626,6 +12469,9 @@
         "copiedFrom": {
           "label": "Copied from {name}",
           "versionLabel": "Copied from {name}, version {version}"
+        },
+        "openPage": {
+          "label": "Open agent page"
         }
       },
       "copyAgent": {
@@ -12713,6 +12559,111 @@
     "userVariables": {
       "insert": {
         "tooltip": "Inserir variável de usuário"
+      }
+    },
+    "page": {
+      "title": "Agent",
+      "edit": "Edit",
+      "needsPublishing": "This agent can't answer in Chat yet. Its owner has to test and publish it first.",
+      "unavailable": {
+        "title": "Agent not available",
+        "description": "It doesn't exist, or you don't have access to it. Ask the person who sent you the link to share the agent with you.",
+        "back": "See your agents"
+      },
+      "tabs": {
+        "overview": "Overview",
+        "access": "Access",
+        "quality": "Quality",
+        "versions": "Versions"
+      },
+      "overview": {
+        "version": {
+          "title": "Version",
+          "current": "Version {version}, published {date}",
+          "none": "No published version. Changes apply as soon as they are saved.",
+          "unpublished": "Not published yet."
+        },
+        "maintainer": {
+          "title": "Maintained by"
+        },
+        "audience": {
+          "title": "Who can use it",
+          "organization": "Everyone in your organization",
+          "shared": "People and groups it is shared with",
+          "private": "Only its owner"
+        },
+        "usage": {
+          "title": "{days, plural, one {Use in the last day} other {Use in the last # days}}",
+          "few": "Fewer than 5 people",
+          "totals": "{people, plural, one {# person} other {# people}}, {chats, plural, one {# chat} other {# chats}}"
+        }
+      },
+      "access": {
+        "reads": {
+          "title": "What it can read",
+          "nothing": "It has no knowledge of its own. It works with what you give it in the chat.",
+          "chosen": "Only what is listed here. From libraries, folders and documents, it uses only what you can open yourself.",
+          "everything": "Everything you can open in your workspace's knowledge, because no library was chosen for it.",
+          "hidden": "{count, plural, one {# library you can't open} other {# libraries you can't open}}",
+          "folders": "{count, plural, one {# folder} other {# folders}}",
+          "documents": "{count, plural, one {# document} other {# documents}}",
+          "files": "{count, plural, one {# uploaded file} other {# uploaded files}}"
+        },
+        "tools": {
+          "title": "What it can do",
+          "none": "It has no tools. It can only answer.",
+          "read": "Reads your workspace's sources and your files.",
+          "web": "Searches the web or opens web addresses.",
+          "generate": "Generates images.",
+          "personal": "Remembers things for you.",
+          "code": "Runs code in a sandbox.",
+          "outside": "Calls a system outside NortPole.",
+          "off": "Your workspace has switched this off."
+        },
+        "model": {
+          "title": "Where your messages go",
+          "policy": "Your workspace treats chats as {data} data. That may go to these kinds of model: {kinds}.",
+          "nowhere": "Your workspace treats chats as {data} data, and allows no model to receive it.",
+          "yourChoice": "The agent has no model of its own. It uses the one chosen in the chat, or your workspace's default.",
+          "named": "The agent uses {name}. Its kind: {kind}.",
+          "unnamed": "The agent uses a model you can't use yourself. Its kind: {kind}.",
+          "dataClasses": "Data your workspace allows on that kind: {classes}.",
+          "redacted": "Listed sensitive details are replaced before anything is sent to these kinds: {kinds}.",
+          "blocked": "Your workspace doesn't allow chats on this agent's model, so the agent can't answer now."
+        },
+        "kind": {
+          "local": "Local",
+          "private": "Private",
+          "cloud": "Cloud"
+        },
+        "data": {
+          "public": "Public",
+          "internal": "Internal",
+          "confidential": "Confidential",
+          "restricted": "Restricted"
+        }
+      },
+      "quality": {
+        "evaluation": {
+          "title": "Evaluation",
+          "none": "Not evaluated.",
+          "pack": "This agent comes from the signed pack {pack}, version {version}. These results are for the pack's workflows, not for chats with this agent.",
+          "passed": "Passed: {passed} of {total} cases on {model} ({kind}), {date}",
+          "failed": "Did not pass: {passed} of {total} cases on {model} ({kind}), {date}"
+        },
+        "test": {
+          "title": "Tried before publishing",
+          "done": "The current version was tried in Chat on {date}.",
+          "none": "There is no published version, so no test is recorded."
+        }
+      },
+      "versions": {
+        "none": "This agent has no published versions.",
+        "current": "Version {version}, in use",
+        "earlier": "Version {version}",
+        "withdrawn": "Version {version}, withdrawn",
+        "published": "Published {date}",
+        "noNote": "No note about what changed."
       }
     }
   },
@@ -18145,9 +18096,6 @@
         },
         "agents": {
           "label": "Agentes"
-        },
-        "analytics": {
-          "label": "Análises"
         },
         "appearanceAndTheming": {
           "label": "Aparência e temas"

@@ -2396,30 +2396,6 @@
         }
       }
     },
-    "agentStats": {
-      "chart": {
-        "description": "所选范围内按天统计",
-        "title": "消息与独立用户"
-      },
-      "empty": {
-        "message": "在所选日期范围内未找到此智能体的数据。"
-      },
-      "fetchFailed": {
-        "message": "获取智能体统计数据失败。"
-      },
-      "permissionDenied": {
-        "message": "您没有权限查看这些统计数据。"
-      },
-      "totalMessages": {
-        "label": "消息总数"
-      },
-      "totalUniqueUsers": {
-        "label": "独立用户总数"
-      },
-      "unknownError": {
-        "message": "发生未知错误"
-      }
-    },
     "agents": {
       "collapsibleSection": {
         "collapse": {
@@ -2566,140 +2542,6 @@
         "submitButton": {
           "label": "取消列出"
         }
-      }
-    },
-    "analytics": {
-      "agentChart": {
-        "description": "所选智能体每天的消息数和独立用户数",
-        "empty": "此时间范围内没有所选智能体的数据。",
-        "error": "获取智能体数据失败。",
-        "selectPrompt": "选择一个智能体以查看分析数据。",
-        "series": {
-          "messages": {
-            "label": "消息数"
-          },
-          "uniqueUsers": {
-            "label": "独立用户数"
-          }
-        },
-        "title": "智能体分析"
-      },
-      "agentPicker": {
-        "empty": {
-          "label": "没有与搜索匹配的智能体"
-        },
-        "placeholder": "选择要显示的智能体",
-        "search": {
-          "placeholder": "搜索智能体..."
-        }
-      },
-      "feedbackChart": {
-        "description": "点赞/点踩随时间的变化",
-        "empty": "所选时间范围内没有反馈。",
-        "error": "获取反馈数据失败。",
-        "series": {
-          "negative": {
-            "label": "负面反馈"
-          },
-          "positive": {
-            "label": "正面反馈"
-          }
-        },
-        "title": "反馈"
-      },
-      "page": {
-        "description": "了解您的工作区在查询、反馈和智能体方面如何使用 {appName}。"
-      },
-      "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "选择时间段的结束日期"
-          },
-          "pickStart": {
-            "label": "选择时间段的开始日期"
-          }
-        },
-        "description": "将每位用户的使用情况导出为包含 CSV 文件的 ZIP 压缩包。报告在后台生成，并保留在此处。",
-        "empty": {
-          "description": "暂无报告。选择一个时间段，生成第一份报告。"
-        },
-        "generateButton": {
-          "label": "生成报告",
-          "pendingLabel": "正在生成…"
-        },
-        "listError": {
-          "title": "加载使用报告失败。"
-        },
-        "pendingRow": {
-          "description": "{range} · 通常在一分钟内完成",
-          "slowDescription": "仍在处理。您可以离开此页面，报告完成后会显示在这里。",
-          "title": "正在准备报告…"
-        },
-        "period": {
-          "allTime": {
-            "label": "全部时间"
-          },
-          "custom": {
-            "label": "自定义时间段…"
-          },
-          "last30Days": {
-            "label": "最近 30 天"
-          },
-          "last3Months": {
-            "label": "最近 3 个月"
-          },
-          "last7Days": {
-            "label": "最近 7 天"
-          },
-          "today": {
-            "label": "今天"
-          }
-        },
-        "row": {
-          "description": "由 {requestor} 生成 · {time}",
-          "downloadButton": {
-            "ariaLabel": "下载 {label} 的报告",
-            "tooltip": "下载 ZIP"
-          },
-          "systemRequestor": {
-            "label": "系统"
-          }
-        },
-        "title": "使用报告",
-        "toasts": {
-          "ready": "使用报告已就绪。",
-          "startFailed": "启动报告生成失败：{message}",
-          "timedOut": "报告生成用时过长。请重试，或稍后再来查看。",
-          "unknownError": "未知错误"
-        }
-      },
-      "slackChannelChart": {
-        "description": "查询总数与自动解决数对比",
-        "empty": "所选时间范围内此工作区没有 NortPoleBot 活动。",
-        "error": "获取 NortPoleBot 数据失败。",
-        "series": {
-          "autoResolved": {
-            "label": "自动解决"
-          },
-          "totalQueries": {
-            "label": "查询总数"
-          }
-        },
-        "title": "Slack 频道"
-      },
-      "usageChart": {
-        "description": "使用量随时间的变化",
-        "empty": "所选时间范围内没有查询。",
-        "error": "获取使用数据失败。",
-        "series": {
-          "queries": {
-            "label": "查询数"
-          },
-          "uniqueUsers": {
-            "label": "独立用户数"
-          }
-        },
-        "title": "使用情况"
       }
     },
     "billing": {
@@ -12137,9 +11979,6 @@
       "unpin": {
         "tooltip": "从侧边栏取消固定"
       },
-      "viewStats": {
-        "tooltip": "查看智能体统计"
-      },
       "by": {
         "label": "创建者"
       },
@@ -12201,7 +12040,11 @@
         "cutoff": "搜索截止日期 · {date}",
         "replacesPrompt": "替换工作区提示词",
         "includesDate": "包含当前日期",
-        "reminders": "提醒 · {text}"
+        "reminders": "提醒 · {text}",
+        "changeNote": {
+          "title": "What changed? (optional)",
+          "description": "Everyone who can use the agent can read this note."
+        }
       },
       "preview": {
         "label": "在聊天中测试",
@@ -12626,6 +12469,9 @@
         "copiedFrom": {
           "label": "Copied from {name}",
           "versionLabel": "Copied from {name}, version {version}"
+        },
+        "openPage": {
+          "label": "Open agent page"
         }
       },
       "copyAgent": {
@@ -12713,6 +12559,111 @@
     "userVariables": {
       "insert": {
         "tooltip": "插入用户变量"
+      }
+    },
+    "page": {
+      "title": "Agent",
+      "edit": "Edit",
+      "needsPublishing": "This agent can't answer in Chat yet. Its owner has to test and publish it first.",
+      "unavailable": {
+        "title": "Agent not available",
+        "description": "It doesn't exist, or you don't have access to it. Ask the person who sent you the link to share the agent with you.",
+        "back": "See your agents"
+      },
+      "tabs": {
+        "overview": "Overview",
+        "access": "Access",
+        "quality": "Quality",
+        "versions": "Versions"
+      },
+      "overview": {
+        "version": {
+          "title": "Version",
+          "current": "Version {version}, published {date}",
+          "none": "No published version. Changes apply as soon as they are saved.",
+          "unpublished": "Not published yet."
+        },
+        "maintainer": {
+          "title": "Maintained by"
+        },
+        "audience": {
+          "title": "Who can use it",
+          "organization": "Everyone in your organization",
+          "shared": "People and groups it is shared with",
+          "private": "Only its owner"
+        },
+        "usage": {
+          "title": "{days, plural, one {Use in the last day} other {Use in the last # days}}",
+          "few": "Fewer than 5 people",
+          "totals": "{people, plural, one {# person} other {# people}}, {chats, plural, one {# chat} other {# chats}}"
+        }
+      },
+      "access": {
+        "reads": {
+          "title": "What it can read",
+          "nothing": "It has no knowledge of its own. It works with what you give it in the chat.",
+          "chosen": "Only what is listed here. From libraries, folders and documents, it uses only what you can open yourself.",
+          "everything": "Everything you can open in your workspace's knowledge, because no library was chosen for it.",
+          "hidden": "{count, plural, one {# library you can't open} other {# libraries you can't open}}",
+          "folders": "{count, plural, one {# folder} other {# folders}}",
+          "documents": "{count, plural, one {# document} other {# documents}}",
+          "files": "{count, plural, one {# uploaded file} other {# uploaded files}}"
+        },
+        "tools": {
+          "title": "What it can do",
+          "none": "It has no tools. It can only answer.",
+          "read": "Reads your workspace's sources and your files.",
+          "web": "Searches the web or opens web addresses.",
+          "generate": "Generates images.",
+          "personal": "Remembers things for you.",
+          "code": "Runs code in a sandbox.",
+          "outside": "Calls a system outside NortPole.",
+          "off": "Your workspace has switched this off."
+        },
+        "model": {
+          "title": "Where your messages go",
+          "policy": "Your workspace treats chats as {data} data. That may go to these kinds of model: {kinds}.",
+          "nowhere": "Your workspace treats chats as {data} data, and allows no model to receive it.",
+          "yourChoice": "The agent has no model of its own. It uses the one chosen in the chat, or your workspace's default.",
+          "named": "The agent uses {name}. Its kind: {kind}.",
+          "unnamed": "The agent uses a model you can't use yourself. Its kind: {kind}.",
+          "dataClasses": "Data your workspace allows on that kind: {classes}.",
+          "redacted": "Listed sensitive details are replaced before anything is sent to these kinds: {kinds}.",
+          "blocked": "Your workspace doesn't allow chats on this agent's model, so the agent can't answer now."
+        },
+        "kind": {
+          "local": "Local",
+          "private": "Private",
+          "cloud": "Cloud"
+        },
+        "data": {
+          "public": "Public",
+          "internal": "Internal",
+          "confidential": "Confidential",
+          "restricted": "Restricted"
+        }
+      },
+      "quality": {
+        "evaluation": {
+          "title": "Evaluation",
+          "none": "Not evaluated.",
+          "pack": "This agent comes from the signed pack {pack}, version {version}. These results are for the pack's workflows, not for chats with this agent.",
+          "passed": "Passed: {passed} of {total} cases on {model} ({kind}), {date}",
+          "failed": "Did not pass: {passed} of {total} cases on {model} ({kind}), {date}"
+        },
+        "test": {
+          "title": "Tried before publishing",
+          "done": "The current version was tried in Chat on {date}.",
+          "none": "There is no published version, so no test is recorded."
+        }
+      },
+      "versions": {
+        "none": "This agent has no published versions.",
+        "current": "Version {version}, in use",
+        "earlier": "Version {version}",
+        "withdrawn": "Version {version}, withdrawn",
+        "published": "Published {date}",
+        "noNote": "No note about what changed."
       }
     }
   },
@@ -18145,9 +18096,6 @@
         },
         "agents": {
           "label": "智能体"
-        },
-        "analytics": {
-          "label": "分析"
         },
         "appearanceAndTheming": {
           "label": "外观与主题"

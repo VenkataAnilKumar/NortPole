@@ -5,6 +5,7 @@ import useSWR, { useSWRConfig } from "swr";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
+  AgentAbout,
   DefaultAssistantConfiguration,
   AgentLabel,
   FullAgent,
@@ -73,6 +74,15 @@ export function useAgent(agentId: number | null) {
     error,
     refresh: mutate,
   };
+}
+
+/** What the agent page says about an agent, for anyone who can use it. */
+export function useAgentAbout(agentId: number | null) {
+  const { data, error } = useSWR<AgentAbout>(
+    agentId ? SWR_KEYS.agentAbout(agentId) : null,
+    errorHandlingFetcher
+  );
+  return { about: data ?? null, error };
 }
 
 /**

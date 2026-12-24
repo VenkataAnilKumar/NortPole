@@ -326,6 +326,7 @@
   "GET /persona/{persona_id}": "current_limited_user",
   "GET /persona/{persona_id}/avatar": "basic",
   "GET /persona/{persona_id}/pilot-input": "read:chat",
+  "GET /persona/{persona_id}/about": "basic",
   "GET /persona/{persona_id}/versions": "basic",
   "GET /query/valid-tags": "read:search",
   "GET /route-policy": "basic",

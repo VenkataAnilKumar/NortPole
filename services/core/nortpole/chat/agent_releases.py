@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StrictBool
+from pydantic import BaseModel, Field, StrictBool, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -37,6 +37,12 @@ class AgentPublishRequest(AgentReleaseAction):
     test_response_id: int = Field(gt=0)
     expected_next_version: int | None = Field(default=None, ge=1)
     expected_audience_revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    change_note: str | None = Field(default=None, max_length=300)
+
+    @field_validator("change_note")
+    @classmethod
+    def _blank_is_no_note(cls, note: str | None) -> str | None:
+        return (note or "").replace("\x00", "").strip() or None
 
 
 class AgentRollbackRequest(AgentReleaseAction):
@@ -59,6 +65,7 @@ class AgentReleaseDetails(BaseModel, from_attributes=True):
     published_at: datetime
     is_active: bool
     withdrawn_at: datetime | None
+    change_note: str | None = None
     verified_at: datetime | None = None
     verified_by: UUID | None = None
 
@@ -255,6 +262,7 @@ def publish_agent_release(persona_id: int, request: AgentPublishRequest, user: U
         dependency_fingerprint=chat.agent_preview_fingerprint,
         test_chat_id=chat.id, test_response_id=response.id, tested_by=chat.user_id, tested_at=response.time_sent,
         published_by=user.id, published_at=datetime.now(timezone.utc), is_active=True,
+        change_note=request.change_note,
     )
     db.add(release)
     persona.agent_release_draft = None

@@ -354,8 +354,11 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
             <Text color="text-03">{agent.description}</Text>
           )}
 
-          {can(agent, "copy") && (
-            <Section flexDirection="row" justifyContent="start" height="fit">
+          <Section flexDirection="row" justifyContent="start" height="fit" wrap>
+            <Button prominence="secondary" {...navigation.linkTo(`/app/agents/${agent.id}`)}>
+              {t("viewer.openPage.label")}
+            </Button>
+            {can(agent, "copy") && (
               <Button
                 icon={SvgCopy}
                 prominence="secondary"
@@ -363,8 +366,8 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
               >
                 {t("copyAgent.action.label")}
               </Button>
-            </Section>
-          )}
+            )}
+          </Section>
 
           {pilot && (
             <Card border="solid" rounding={4} padding={4}>
