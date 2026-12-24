@@ -23,8 +23,13 @@ _MARKER = re.compile(r"\s*(?:>\s*)*(?:(?:[-*+•–]|\d{1,3}[.)])\s+)?(?:\[[ xX]
 _END = re.compile(r"(?:[.!?…]+[\"'”’»)*_]*(?:\s*\[\d{1,2}\])*(?=\s)|[。！？]+[”’」』）]*(?:\s*\[\d{1,2}\])*)")
 _ABBREVIATION = re.compile(r"(?:^|[\s(\"'])(?:e\.g|i\.e|cf|vs|approx|dr|mr|mrs|ms|prof|z\.\s?b|d\.\s?h|bzw|ca)\.$", re.IGNORECASE)
 _NUMBERED = re.compile(r"(?:^|[\s(\"'])(?:no|nr|art|sec|fig|para|pp?)\.$", re.IGNORECASE)
-_CAPITAL_INSIDE = re.compile(r"[^\W\d_]*[A-Z]")  # a name such as iPhone can start a sentence
-_CITED_END = re.compile(r"\[\d{1,2}\][\s.!?…\"'”’»)*_]*$")
+# Before a small letter, a full stop after one of these does not end the sentence: a single letter, letters with full stops
+# between them ("p.m."), or a common short form. Before a capital they can end one.
+_SHORT_FORM = re.compile(
+    r"(?:^|[\W\d_])(?:[^\W\d_]|[^\W\d_]{1,3}(?:\.[^\W\d_]{1,3})+|approx|incl|excl|inkl|exkl|zzgl|abzgl|ggf|evtl|vgl|usw|bzw|etc|inc|ltd|co|corp|"
+    r"dept|est|ext|tel|avg|resp|max|min|vol|ed|st|no|nr|art|sec|fig|para|pp|env|ej|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|"
+    r"mon|tues?|wed|thurs?|fri|sat|sun)\.$", re.IGNORECASE)
+_AFTER_END = re.compile(r"[\"'”’»)*_\s]*(?:\s*\[\d{1,2}\])*$")
 # With or without a section number: "2.", "2)" or "2.1", which a figure such as "2.5 percent" is not.
 _HASH_HEADING = re.compile(r"#{1,6}\s+(?=\S)(?:\d{1,3}[.)]\s+|\d{1,3}(?:\.\d{1,3})+\.?\s+(?=[^\W\d_a-zß-öø-ÿ]))?(.*)")
 _YEAR = re.compile(r"\b(?:19|20)\d\d\b")
@@ -43,8 +48,8 @@ def _sentences(line: str) -> list[tuple[int, int]]:
     start = 0
     for m in _END.finditer(line):
         rest = line[m.end():].lstrip()
-        if not rest or (rest[0].islower() and not _ends_with_citation(line[start:m.end()]) and not _CAPITAL_INSIDE.match(rest)):
-            continue  # more likely an abbreviation than an end
+        if not rest or (rest[0].islower() and _goes_on(line[start:m.end()])):
+            continue
         before = line[max(start, m.end() - 12):m.end()]  # longer than any abbreviation
         if _ABBREVIATION.search(before) or (rest[0].isdigit() and _NUMBERED.search(before)):
             continue
@@ -55,8 +60,10 @@ def _sentences(line: str) -> list[tuple[int, int]]:
     return spans
 
 
-def _ends_with_citation(sentence: str) -> bool:
-    return _CITED_END.search(sentence) is not None
+def _goes_on(sentence: str) -> bool:
+    """Whether a small letter after this full stop continues the sentence. A name such as iPhone can start a new one."""
+    words = _AFTER_END.sub("", sentence)
+    return words.endswith(("…", "..")) or _SHORT_FORM.search(words) is not None
 
 
 def _is_heading(text: str, next_line: str) -> bool:

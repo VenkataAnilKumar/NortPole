@@ -24,7 +24,7 @@ from nortpole.tracing.llm_utils import traced_llm_call
 from nortpole.tracing.processors.user_usage_processor import UserUsageTracingProcessor
 from nortpole.work.packs.agents import AgentRun
 from nortpole.work.packs.evaluation_runs import EVALUATION_RUNS
-from nortpole.work.packs.models import NortPolePackSigner
+from nortpole.work.packs.models import NortPolePackEvaluation, NortPolePackSigner
 from nortpole.work.tasks import api, checker, drafter, execution, planner, relevance
 from nortpole.work.tasks.execution import CHECK_RUNS, PLAN_RUNS, TASK_RUNS
 from nortpole.work.tasks.models import NortPoleTask
@@ -35,7 +35,7 @@ from shared_configs.contextvars import CURRENT_USER_ID_CONTEXTVAR
 from tests.nortpole_integration._runs import start_plan, start_run
 from tests.nortpole_integration.test_background_runs import _eval_view, _evaluation
 from tests.nortpole_integration.test_claim_checks import EV, TEXT, _get, _refused, _v, owner, withheld  # noqa: F401
-from tests.nortpole_integration.test_packs import PACK_ID, _install_active, evaluator, signer  # noqa: F401
+from tests.nortpole_integration.test_packs import PACK_ID, _case, _install_active, evaluator, signer  # noqa: F401
 from tests.nortpole_integration.test_tasks_flow import _up
 from tests.nortpole_integration.test_workflow_schedules import NOW, _due, _new, world  # noqa: F401
 
@@ -52,6 +52,7 @@ class Provider:
         self.calls: list[str] = []
         self.modes: set[TraceContentMode] = set()
         self.draft = TEXT
+        self.after = lambda: None
 
     def invoke(self, request, context):  # type: ignore[no-untyped-def]  # noqa: ARG002
         system, prompt = request.system_prompt, request.messages[0].content
@@ -72,6 +73,7 @@ class Provider:
         with traced_llm_call(LLMFlow.CHAT_RESPONSE, model="stub-model", provider="stub") as span:
             self.modes.add(span.content_mode)
             span.span_data.usage = {"input_tokens": 10, "output_tokens": 1}
+        self.after()
         return SimpleNamespace(text=text, usage=None)
 
 
@@ -269,6 +271,45 @@ def test_an_evaluation_is_counted_and_a_limit_does_not_replace_its_result(signer
         v = _eval_view(s, admin)
         assert v.evaluations[0].passed and v.evaluation_runs[0].error == OVER and len(provider.calls) == 2
         _refused(lambda: packs.evaluate_version(PACK_ID, "1.0.0", user=admin, db_session=s), NortPoleErrorCode.RATE_LIMITED)
+
+
+def _again(s, admin):  # type: ignore[no-untyped-def]
+    from nortpole.work.packs import api as packs
+
+    packs.evaluate_version(PACK_ID, "1.0.0", user=admin, db_session=s)
+    s.commit()
+    EVALUATION_RUNS.execute(EVALUATION_RUNS.claim(), lambda: False)
+    return _eval_view(s, admin)
+
+
+@pytest.mark.parametrize("after", [1, 2])
+def test_a_real_failure_counts_although_a_limit_is_reached(signer, evaluator, provider, limit, after) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    """`after` calls of two: the limit stops the second case, or comes after the last one."""
+    provider.draft = "Within 30 days [1]."
+    with get_session_with_current_tenant() as s:
+        admin = s.get(User, evaluator)
+        _evaluation(s, *signer, admin)
+        EVALUATION_RUNS.execute(EVALUATION_RUNS.claim(), lambda: False)
+        assert _eval_view(s, admin).evaluations[0].passed
+        provider.draft = "Within 90 days [1]."
+        provider.calls.clear()
+        provider.after = lambda: limit() if len(provider.calls) == after else None
+        v = _again(s, admin)
+        assert not v.evaluations[0].passed and v.evaluation_runs == [] and len(provider.calls) == after
+        assert ["Not run" in d["reason"] for d in s.query(NortPolePackEvaluation).filter_by(pack_id=PACK_ID).one().details] == [False, after == 1]
+
+
+def test_a_limit_that_stops_only_the_claim_check_of_a_case_keeps_the_result(signer, evaluator, provider, limit) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    provider.draft = "Within 30 days [1]."
+    with get_session_with_current_tenant() as s:
+        admin = s.get(User, evaluator)
+        case = {**_case("How many days?", "30 days", ["Due within 30 days."]), "check": "flagged"}
+        _install_active(s, *signer, "1.0.0", evaluation_cases=[case])
+        assert _again(s, admin).evaluations[0].passed
+        provider.calls.clear()
+        provider.after = lambda: limit()
+        v = _again(s, admin)
+        assert v.evaluations[0].passed and v.evaluation_runs[0].error == OVER and provider.calls == ["draft"]
 
 
 def test_waiting_work_does_not_start_once_the_signer_is_revoked(owner, provider, signer) -> None:  # type: ignore[no-untyped-def]  # noqa: F811

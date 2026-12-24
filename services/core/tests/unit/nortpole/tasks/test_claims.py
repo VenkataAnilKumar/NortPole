@@ -143,6 +143,16 @@ def test_an_edit_never_removes_a_sentence_by_an_earlier_decision() -> None:
     ("**Refunds take 5 days [1].** all other items are excluded.", ["supported", "unsupported"]),
     ("Refunds are free. iPhones are excluded [1].", ["unsupported", "supported"]),
     ("It takes approx. five days [1].", ["supported"]),
+    ("Everyone gets a full refund. ebay orders need a receipt [1].", ["unsupported", "supported"]),
+    ("Is it free? ebay says so [1].", ["unsupported", "supported"]),
+    ("The fee is charged by Acme Inc. [1] under the contract.", ["supported"]),
+    ("Open until 3 p.m. [1] on weekdays.", ["supported"]),
+    ("Open until 3 p.m. [1] The desk is closed on Sunday.", ["supported", "unsupported"]),
+    ("Bring pens, paper, etc. [1] and a pass.", ["supported"]),
+    ("Bring pens (paper, etc.) and a pass [1].", ["supported"]),
+    ("Bring pens, paper, etc. The desk is closed [1].", ["unsupported", "supported"]),
+    ("Kosten usw. werden erstattet [1].", ["supported"]),
+    ("Wait... then ask [1].", ["supported"]),
     ("Pay the fee incl. taxes within 5 days [1].", ["supported"]),
 ])
 def test_a_small_first_letter_does_not_hide_a_statement(text: str, statuses: list[str]) -> None:
