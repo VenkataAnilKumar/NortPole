@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { render, screen } from "@tests/setup/test-utils";
+import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import {
   ShareAgentModal,
   type ShareAgentModalProps,
@@ -143,5 +143,34 @@ describe("ShareAgentModal", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Admins")).toBeInTheDocument();
     expect(screen.getByText("Only those invited")).toBeInTheDocument();
+  });
+
+  it("lets the owner turn copying off", async () => {
+    mockAgentOverride = { allow_copy: true, permissions: { publish: true } };
+    const send = jest.fn(async () => ({ ok: true }));
+    global.fetch = send as unknown as typeof fetch;
+    const user = setupUser();
+    renderShareAgentModal();
+
+    const allowed = await screen.findByRole("switch", { name: /Allow copies/ });
+    expect(allowed).toBeChecked();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.click(allowed);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith(
+        "/api/persona/101/share",
+        expect.objectContaining({
+          body: expect.stringContaining('"allow_copy":false'),
+        })
+      )
+    );
+  });
+
+  it("does not offer the copy setting to people who cannot decide it", async () => {
+    mockAgentOverride = { allow_copy: true, permissions: { publish: false } };
+    renderShareAgentModal();
+    expect(await screen.findByText("Admins")).toBeInTheDocument();
+    expect(screen.queryByText("Allow copies")).not.toBeInTheDocument();
   });
 });

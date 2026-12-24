@@ -8,6 +8,7 @@ export {
 } from "@/lib/agents/components/AgentButton";
 export { NoAgentModal } from "@/lib/agents/components/NoAgentModal";
 export { AgentViewerModal } from "@/lib/agents/components/AgentViewerModal";
+export { CopyAgentModal } from "@/lib/agents/components/CopyAgentModal";
 export { AgentViewer } from "@/lib/agents/components/AgentViewer";
 export {
   ShareAgentModal,

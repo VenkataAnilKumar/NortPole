@@ -1,6 +1,6 @@
 """Stage signed, read-only pack agents on the Chat release lifecycle."""
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
 from nortpole.db.agent_preview import AgentPreviewDraft, PackAgentSource
@@ -34,6 +34,16 @@ def pack_chat_definition(
     if agent is None:
         raise NortPoleError(NortPoleErrorCode.NOT_FOUND, "This signed pack agent is unavailable for Chat.")
     return manifest, agent
+
+
+def versions_open_to_copying(db: Session, versions: set[tuple[str, str]]) -> set[tuple[str, str]]:
+    """The active (pack id, version) pairs whose signer lets people copy the pack's chat agents. Signatures are checked
+    when a copy is made, not here."""
+    if not versions:
+        return set()
+    rows = db.scalars(select(NortPolePackVersion).where(
+        tuple_(NortPolePackVersion.pack_id, NortPolePackVersion.version).in_(versions), NortPolePackVersion.active.is_(True)))
+    return {(row.pack_id, row.version) for row in rows if row.manifest.get("copyable") is True}
 
 
 def _instructions(manifest: Manifest, agent: AgentSpec) -> str:

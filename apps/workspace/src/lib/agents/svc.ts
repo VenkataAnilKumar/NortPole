@@ -1,4 +1,5 @@
 import {
+  AgentCopyResult,
   AgentUpsertParameters,
   AgentUpsertRequest,
   PersonaSharePermission,
@@ -84,6 +85,21 @@ export async function updateAgent(
   });
 }
 
+/** Makes the user's own private copy of an agent. Throws on failure. */
+export async function copyAgent(
+  agentId: number,
+  failed: string
+): Promise<AgentCopyResult> {
+  const res = await fetch(`/api/persona/${agentId}/copy`, {
+    method: "POST",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorDetail(res, failed));
+  }
+  return (await res.json()) as AgentCopyResult;
+}
+
 /** Deletes an agent. Throws on failure. */
 export async function deleteAgent(agentId: number): Promise<void> {
   const res = await fetch(`/api/persona/${agentId}`, {
@@ -156,6 +172,8 @@ export async function updateAgentSharedStatus(
 }
 
 export interface AgentShareUpdatePayload {
+  /** Owner or administrator only; leave it out to keep the setting. */
+  allow_copy?: boolean;
   user_shares?: {
     user_id: string;
     permission: PersonaSharePermission;

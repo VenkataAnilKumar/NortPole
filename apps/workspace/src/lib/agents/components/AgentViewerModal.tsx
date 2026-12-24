@@ -22,6 +22,7 @@ import { Collapsible } from "@opal/components";
 import {
   SvgActions,
   SvgBubbleText,
+  SvgCopy,
   SvgExpand,
   SvgFold,
   SvgOrganization,
@@ -46,6 +47,8 @@ import DocumentSetCard from "@/sections/cards/DocumentSetCard";
 import { getDisplayName } from "@/lib/languageModels/utils";
 import { useLanguageModelsForAgent } from "@/lib/languageModels/hooks";
 import { Interactive } from "@opal/core";
+import { can } from "@/lib/permissions/resource-actions";
+import { CopyAgentModal } from "@/lib/agents/components/CopyAgentModal";
 import { useSettings } from "@/lib/settings/hooks";
 
 /**
@@ -201,6 +204,7 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
   const { allRecentFiles } = useProjectsContext();
   const { llmProviders } = useLanguageModelsForAgent(agent.id);
   const { appName } = useSettings();
+  const [copying, setCopying] = useState(false);
   const published = agent.active_release_version != null;
   const { data: pilotInput, error: pilotError } = useSWR<AgentPilotInput | null>(
     published ? `/api/persona/${agent.id}/pilot-input` : null,
@@ -272,6 +276,9 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
   const hasActions = mcpServersWithTools.length > 0 || openApiTools.length > 0;
   const defaultModel = getDisplayName(agent, llmProviders ?? []);
 
+  // Takes the viewer's place, so there is one dialog at a time.
+  if (copying) return <CopyAgentModal agent={agent} onClose={onClose} />;
+
   return (
     <Modal
       open
@@ -322,11 +329,41 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
                 width="fit"
               />
             )}
+            {agent.copied_from && (
+              <Content
+                font="main-ui-body"
+                icon={SvgCopy}
+                title={
+                  agent.copied_from.version === null
+                    ? t("viewer.copiedFrom.label", {
+                        name: agent.copied_from.name,
+                      })
+                    : t("viewer.copiedFrom.versionLabel", {
+                        name: agent.copied_from.name,
+                        version: agent.copied_from.version,
+                      })
+                }
+                titleColor="text-03"
+                width="fit"
+              />
+            )}
           </Section>
 
           {/* Description */}
           {agent.description && (
             <Text color="text-03">{agent.description}</Text>
+          )}
+
+          {can(agent, "copy") && (
+            <Section flexDirection="row" justifyContent="start" height="fit">
+              <Button
+                icon={SvgCopy}
+                prominence="secondary"
+                onClick={() => setCopying(true)}
+              >
+                {t("copyAgent.action.label")}
+              </Button>
+            </Section>
           )}
 
           {pilot && (

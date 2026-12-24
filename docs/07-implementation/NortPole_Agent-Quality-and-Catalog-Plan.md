@@ -1,6 +1,6 @@
 # NortPole — agent quality and catalog plan
 
-Status: **Steps 0, 1 and 2 built, not independently reviewed; the rest is proposed** · Written: 2026-12-22 · Reviewed against the code and corrected: 2026-12-23 (section 16)
+Status: **Steps 0 to 3 built, not independently reviewed; the rest is proposed** · Written: 2026-12-22 · Reviewed against the code and corrected: 2026-12-23 (section 16)
 
 **Goal.** A reviewer can trust a draft faster, because each claim was checked against its source, and a teammate can find, copy, build and share a good agent without losing the controls NortPole already has.
 
@@ -363,6 +363,29 @@ Access matrix: owner, editor, runner, stranger, administrator, against private, 
 
 Security review of the left-out message and of every field on `persona`: each is listed as copied, filtered or dropped, and a test fails when a new column is added without being listed.
 
+### Built 2026-12-24
+
+The requirements and design were reviewed against the code before building, by their author. What changed:
+
+| Severity | Finding | Decision |
+| --- | --- | --- |
+| Blocker | `create_update_persona` makes an agent public when the request does not say otherwise, so the copy would have been public | The copy says it is private |
+| Blocker | A new agent with the name of a deleted one takes over its row, with the old shares. "Copy of X" is made, deleted and made again easily | The copy takes a name that no agent has, deleted ones included |
+| Major | "Copying shows nothing new" was wrong. For a versioned agent the API returns the saved instructions, not the published ones, to people who cannot edit it. A copy shows them the published ones | Accepted: they are what the person already uses. The owner's switch says that copies include the instructions |
+| Major | An administrator sees everyone's agents, and creating one whose name two people use failed with a server error. Copies make equal names common | The name check no longer fails on two; the administrator is told the name is taken |
+| Major | A published guided agent needs a library. A copy for someone who can use none of its libraries could not work | Refused, with the reason |
+| Major | A guided agent that was never published can't be used yet, but would have been offered for copying | Not offered |
+| Major | Creating an agent does not check that the person may use its model | The copy checks it, for a new agent, so a model reserved for the original is replaced by the workspace default |
+| Major | A copy of a guided agent does not answer until it is tested and published | The person is told so after copying |
+| Minor | A new agent in the row of a deleted copy would have said "Copied from" | Both fields and the switch are reset |
+| Minor | A second endpoint for the switch would have saved in two steps from one dialog | The switch is part of the Share request, for the owner or an administrator |
+
+**Decision 4** was built as proposed: a pack sets `copyable: true` in its signed manifest, and the default is no. Neither shipped pack sets it. The pack version must be active and its signature valid when the copy is made.
+
+Names in the code: `server/features/persona/copying.py` (`COPY_RULES` lists every field), `db/agent_copies.py` (which agents, and the name), `CopyAgentModal.tsx`. Migration `b8e3f1a62d57`.
+
+**Not done yet:** a run over HTTP with a second, less privileged user (the access matrix was tested on the database), and a setup with a search index.
+
 ## 9. Step 4 — Agent page
 
 ### Requirements
@@ -550,7 +573,7 @@ Tick a phase only when its review has passed and its fixes are done.
 | 7 Company marketplace | [ ] | [ ] | [ ] | [ ] | [ ] |
 | 8 Agent teams | [ ] | [ ] | [ ] | [ ] | [ ] |
 
-Steps 0, 1 and 2 are built (2026-12-23, [REVIEW](../REVIEW.md)), but only their author has reviewed them, and neither the accuracy of step 1 nor the quality of the sentences step 2 writes has been measured. Steps 0 to 2 were checked against the code once, by the author (section 16). That does not count as the independent review section 2 asks for, so nothing is ticked.
+Steps 0 to 2 (2026-12-23) and step 3 (2026-12-24) are built ([REVIEW](../REVIEW.md)), but only their author has reviewed them, and neither the accuracy of step 1 nor the quality of the sentences step 2 writes has been measured. Steps 0 to 2 were checked against the code once, by the author (section 16). That does not count as the independent review section 2 asks for, so nothing is ticked.
 
 ## 15. Decisions for the owner
 

@@ -13,6 +13,7 @@ from nortpole.auth.permission_projection import persona_permissions
 from nortpole.auth.permissions import has_global_permission, has_permission
 from nortpole.auth.scoped_permissions import assert_within_scope, within_scope
 from nortpole.configs.constants import DEFAULT_PERSONA_ID, NotificationType
+from nortpole.db.agent_copies import copyable_agent_ids
 from nortpole.db.agent_releases import active_agent_release, lock_agent_release_state
 from nortpole.db.constants import SLACK_BOT_PERSONA_PREFIX
 from nortpole.db.document_access import get_accessible_documents_by_ids
@@ -259,8 +260,10 @@ def _get_persona_by_name(
     stmt = select(Persona).where(Persona.name == persona_name)
     if user and not has_global_permission(user, Permission.MANAGE_AGENTS):
         stmt = stmt.where(Persona.user_id == user.id)
-    result = db_session.execute(stmt).scalar_one_or_none()
-    return result
+    # Two people can each have an agent with the same name, and an administrator sees both. Prefer a live agent, which
+    # refuses the name, then the user's own.
+    own_first = (Persona.user_id == user.id).desc().nulls_last() if user else Persona.id
+    return db_session.scalars(stmt.order_by(Persona.deleted, own_first, Persona.id).limit(1)).first()
 
 
 def apply_persona_user_share_diff(
@@ -592,6 +595,7 @@ def stamp_persona_permissions(
     holds_add_agents = (
         has_permission(user, Permission.ADD_AGENTS) is not PermissionAuthority.NONE
     )
+    copyable_ids = copyable_agent_ids(db_session, personas) if holds_add_agents else set()
     for snapshot, persona in zip(snapshots, personas, strict=True):
         is_editable = persona.id in editable_ids
         is_owner_or_admin = can_delete_persona(
@@ -611,6 +615,7 @@ def stamp_persona_permissions(
                 user, persona, db_session, user_group_ids=user_group_ids
             ),
             can_delete=is_owner_or_admin,
+            can_copy=persona.id in copyable_ids,
             holds_add_agents=holds_add_agents,
             is_manage_agents_admin=is_manage_agents_admin,
             is_full_admin=is_full_admin,
@@ -622,8 +627,12 @@ def create_update_persona(
     create_persona_request: PersonaUpsertRequest,
     user: User,
     db_session: Session,
+    *,
+    copied_from: tuple[int, int | None] | None = None,
 ) -> FullPersonaSnapshot:
-    """Higher level function than upsert_persona, although either is valid to use."""
+    """Higher level function than upsert_persona, although either is valid to use.
+
+    ``copied_from`` is the agent a new copy was made from and its published version, if it had one."""
     # Permission to actually use these is checked later
 
     try:
@@ -684,6 +693,9 @@ def create_update_persona(
             document_ids=create_persona_request.document_ids,
         )
 
+        if copied_from is not None:
+            persona.copied_from_id, persona.copied_from_version = copied_from
+
         if create_persona_request.pilot is not None:
             draft = create_persona_request.to_release_draft()
             if draft.requires_knowledge and not persona.document_sets:
@@ -741,6 +753,7 @@ def update_persona_shared(
     user_shares: dict[UUID, PersonaSharePermission] | None = None,
     group_shares: dict[int, PersonaSharePermission] | None = None,
     public_permission: PersonaSharePermission | None = None,
+    allow_copy: bool | None = None,
 ) -> None:
     """Simplified version of `create_update_persona` which only touches the
     accessibility rather than any of the logic (e.g. prompt, connected data sources,
@@ -764,6 +777,11 @@ def update_persona_shared(
     if not can_delete_persona(user, persona, db_session):
         is_public = None
         public_permission = None
+
+    if allow_copy is not None and allow_copy != persona.allow_copy:
+        if not can_delete_persona(user, persona, db_session):
+            raise NortPoleError(NortPoleErrorCode.INSUFFICIENT_PERMISSIONS, "Only the agent owner or an agent administrator can change whether this agent can be copied.")
+        persona.allow_copy = allow_copy
 
     owner_user_id: UUID | None = persona.user_id
     owner_group_id: int | None = persona.owner_group_id
@@ -1826,6 +1844,10 @@ def upsert_persona(
         existing_persona.default_model_configuration_id = default_model_configuration_id
         existing_persona.starter_messages = starter_messages
         existing_persona.deleted = False  # Un-delete if previously deleted
+        if recycling_deleted:
+            # A new agent in an old row: where the old one came from, and its copy setting, are not this agent's.
+            existing_persona.copied_from_id = existing_persona.copied_from_version = None
+            existing_persona.allow_copy = True
         # Publishing (org-wide public) is owner-or-admin — matches the share route and the
         # publish projection. An editor-shared user may edit content but not flip an agent
         # they don't own to public; the change is silently dropped, like is_listed/is_featured.

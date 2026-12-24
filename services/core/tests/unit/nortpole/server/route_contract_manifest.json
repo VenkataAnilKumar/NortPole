@@ -665,6 +665,7 @@
   "POST /persona": "add:agents +scope",
   "POST /persona/labels": "basic",
   "POST /persona/preview": "add:agents +scope",
+  "POST /persona/{persona_id}/copy": "add:agents +scope",
   "POST /persona/{persona_id}/preview": "basic",
   "POST /persona/{persona_id}/transfer-ownership": "basic",
   "POST /persona/{persona_id}/versions/publish": "basic",

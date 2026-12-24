@@ -253,8 +253,9 @@ export default function AgentsCatalogPage() {
             }
           />
         ) : (
-          // `contents`: a box for the grid navigation that adds no layout.
-          <div ref={search.gridRef} className="contents">
+          // A real box, not `contents`: in keyboard mode the cards ignore the
+          // pointer, and moving it has to reach this element to end the mode.
+          <div ref={search.gridRef} className="flex w-full flex-col gap-8">
             <AgentsSection
               agents={allAgents}
               viewedAgentId={viewedAgentId}

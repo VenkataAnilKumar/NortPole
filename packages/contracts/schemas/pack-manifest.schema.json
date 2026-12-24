@@ -378,6 +378,11 @@
       "title": "Autonomy",
       "type": "string"
     },
+    "copyable": {
+      "default": false,
+      "title": "Copyable",
+      "type": "boolean"
+    },
     "description": {
       "default": "",
       "maxLength": 2000,

@@ -23,6 +23,7 @@ export const RESOURCE_ACTIONS = {
     "feature",
     "list",
     "reorder",
+    "copy",
   ],
   DocumentSet: ["edit", "manage_access", "delete", "publish"],
   Action: ["edit", "delete", "toggle", "authenticate"],
