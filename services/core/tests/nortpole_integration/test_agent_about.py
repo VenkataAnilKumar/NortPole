@@ -12,8 +12,9 @@ from nortpole.agents.models import RunStatus
 from nortpole.chat.agent_preview import create_preview_chat
 from nortpole.chat.agent_releases import AgentPublishRequest, get_agent_release_state, publish_agent_release
 from nortpole.configs.constants import ANONYMOUS_USER_UUID, MessageType
+from nortpole.db import agent_usage
 from nortpole.db.agent_preview import AgentPreview, AgentPreviewDraft, PackAgentSource
-from nortpole.db.agent_usage import count_agent_use
+from nortpole.db.agent_usage import count_use
 from nortpole.db.engine.sql_engine import get_session_with_current_tenant
 from nortpole.db.enums import AccountType, IncognitoRecordMode, LLMModelFlowType, Permission, PersonaSharePermission
 from nortpole.db.models import (
@@ -45,13 +46,27 @@ pytestmark = pytest.mark.skipif(not _up(), reason="needs PostgreSQL")
 _NOW = datetime.now(timezone.utc)
 
 
+class _Cache(dict[str, bytes]):
+    """Totals are kept for the whole workspace, so a test needs a cache of its own."""
+
+    def set(self, key: str, value: str, ex: int | None = None) -> None:
+        assert ex == 3600
+        self[key] = value.encode()
+
+
 @pytest.fixture()
-def db(monkeypatch: pytest.MonkeyPatch) -> Generator[Session, None, None]:
+def cache() -> _Cache:
+    return _Cache()
+
+
+@pytest.fixture()
+def db(monkeypatch: pytest.MonkeyPatch, cache: _Cache) -> Generator[Session, None, None]:
     """One transaction that is rolled back, with the default policies whatever this database holds."""
     monkeypatch.setattr(about, "DISABLE_VECTOR_DB", False)
     monkeypatch.setattr(about, "load_policy", RoutePolicy)
     monkeypatch.setattr(about.catalog, "load", CatalogPolicy)
     monkeypatch.setattr(about, "load_settings", Settings)
+    monkeypatch.setattr(agent_usage, "get_cache_backend", lambda: cache)
     with get_session_with_current_tenant() as outer:
         with Session(bind=outer.connection(), join_transaction_mode="create_savepoint") as session:
             yield session
@@ -164,12 +179,12 @@ def test_what_counts_as_use(db: Session) -> None:
     _chat(db, agent, person, incognito_record_mode=IncognitoRecordMode.USAGE_ONLY)
     _chat(db, agent, person, spawned_by_message_id=message.id)
     _chat(db, other, person)
-    assert count_agent_use(db, agent.id, since) == (1, 1)
+    assert count_use(db, since).get(agent.id, (0, 0)) == (1, 1)
 
     # The same moment, said in two time zones, falls on the same side of the line.
     _chat(db, agent, person, time_created=since.astimezone(timezone(timedelta(hours=14))))
     _chat(db, agent, person, time_created=(since - timedelta(seconds=1)).astimezone(timezone(timedelta(hours=-11))))
-    assert count_agent_use(db, agent.id, since) == (1, 2)
+    assert count_use(db, since).get(agent.id, (0, 0)) == (1, 2)
 
 
 def test_bots_and_visitors_add_chats_but_not_people(db: Session) -> None:
@@ -185,7 +200,7 @@ def test_bots_and_visitors_add_chats_but_not_people(db: Session) -> None:
     if visitor is not None:
         _chat(db, agent, visitor)
     _chat(db, agent, owner)
-    assert count_agent_use(db, agent.id, _NOW - timedelta(days=30)) == (1, 6 if visitor is not None else 5)
+    assert count_use(db, _NOW - timedelta(days=30)).get(agent.id, (0, 0)) == (1, 6 if visitor is not None else 5)
     agent.is_public = True
     db.flush()
     if visitor is not None:
@@ -375,4 +390,4 @@ def test_a_note_given_when_publishing_reaches_the_page(db: Session) -> None:
     assert [v.change_note for v in about_agent(agent.id, owner, db).versions] == ["Shorter answers"]
     assert get_agent_release_state(agent.id, owner, db).versions[0].change_note == "Shorter answers"
     # Trying the agent out before publishing is not use.
-    assert count_agent_use(db, agent.id, _NOW - timedelta(days=30)) == (0, 0)
+    assert count_use(db, _NOW - timedelta(days=30)).get(agent.id, (0, 0)) == (0, 0)

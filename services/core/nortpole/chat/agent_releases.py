@@ -19,7 +19,7 @@ from nortpole.db.agent_preview import AgentPreview, AgentPreviewDraft
 from nortpole.db.agent_releases import active_agent_release, lock_agent_release_state
 from nortpole.db.enums import LLMModelFlowType, Permission
 from nortpole.db.llm import fetch_default_model
-from nortpole.db.models import AgentRelease, ChatMessage, ChatSession, Persona, User
+from nortpole.db.models import AgentRelease, ChatMessage, ChatSession, Persona, PersonaLabel, User
 from nortpole.db.persona import can_delete_persona
 from nortpole.error_handling.error_codes import NortPoleErrorCode
 from nortpole.error_handling.exceptions import NortPoleError
@@ -192,7 +192,10 @@ def get_agent_release_state(persona_id: int, user: User, db: Session) -> AgentRe
     )
 
 
-def save_agent_release_draft(persona: Persona, draft: AgentPreviewDraft, user: User, db: Session) -> None:
+def save_agent_release_draft(
+    persona: Persona, draft: AgentPreviewDraft, user: User, db: Session, labels: list[PersonaLabel] | None = None,
+) -> None:
+    """Labels help people find the agent and are not part of a version, so they apply at once. None leaves them alone."""
     require_preview_access(persona, user, db)
     if draft.requires_knowledge and not draft.document_set_ids:
         raise NortPoleError(NortPoleErrorCode.INVALID_INPUT, "Select at least one Knowledge library for this pilot.")
@@ -204,6 +207,8 @@ def save_agent_release_draft(persona: Persona, draft: AgentPreviewDraft, user: U
 
         validate_pack_chat_configuration(db, draft, require_active=True)
     persona.agent_release_draft = draft
+    if labels is not None:
+        persona.labels = labels
     db.commit()
 
 

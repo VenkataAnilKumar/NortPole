@@ -801,3 +801,34 @@ Step 4 of the [agent quality and catalog plan](07-implementation/NortPole_Agent-
 - Older versions have no note, and a note can't be changed after publishing.
 
 **Not tested:** a second user over HTTP, and a search index. The review was done by the author.
+
+## The better catalog, 2026-12-24
+
+Step 5 of the [agent quality and catalog plan](07-implementation/NortPole_Agent-Quality-and-Catalog-Plan.md), section 10, where the design changes are listed.
+
+- **Categories.** Administrators add, rename and delete them on the Agents admin page. An agent has at most one, chosen in its editor. A label people already use becomes a category under the same name, unless an agent would then have two. The category menu says how many agents each one has among those the other filters show.
+- **Order.** Verified first and then recently updated, or most used, recently updated, or name.
+- **Filters.** Verified, and "Evaluation passed", which is about the signed pack an agent comes from.
+- **Cards** show the category, the people in the last 30 days from 5 people, and the helpful rate from 10 rated answers by 5 people in the last 90 days. If the workspace keeps chats for less time, the period is shorter.
+- **The link** holds the search, tab, category, order and every filter, so a reload, Back or a shared link shows the same.
+- **Access.** The endpoint answers only for the agents in the person's own list.
+- **Migration** `d7f2b4c81a96` adds the category flag and the date an agent was saved. It can be reversed; categories then become plain labels.
+
+**Fixed on the way:**
+
+- Labels changed on a versioned agent were dropped when it was saved.
+- The agent list ran one query for each agent. With 500 agents it took 525 queries and 580 to 880 ms; now 26 queries and 170 to 290 ms.
+- On a phone, the catalog's search field shrank to its icon and the tabs ran off the page.
+- Two labels could differ only in capitals. New ones can't.
+
+**Tests.** 15 database tests, and 19 in the web app. Twenty guards on the server were removed one at a time; nineteen were caught, and the test for the last one was then added. The first run of that check failed to start its tests and proved nothing, so it was repeated. Over HTTP, a second ordinary user did not get a private agent, and was refused when adding, renaming or deleting a category. In a browser, as an administrator with 501 agents in a production build: the page opens in 1.5 to 3.4 s, and a change of order or category shows in 0.4 to 0.6 s. Checked at 390 and 1280 wide, in light and dark: no axe violations, and no overflow in the catalog. With 300,000 chats and 50,000 ratings, the two counts took 0.3 s each, at most once an hour.
+
+A slow page showed a mistake that the first tests missed: a second click could undo the first, because it started from what was on screen and not from the address. It is fixed and tested.
+
+**Known gaps**
+
+- The new texts are in English in all nine language files.
+- After going back from an agent, the list starts at its first 60 cards.
+- On a phone, the table on the Agents admin page is wider than the screen. That is older than this change.
+
+**Not tested:** a search index, and whether a new person finds the right agent quickly. The review was done by the author.

@@ -32,6 +32,23 @@ export interface AgentStarterMessage {
 export interface AgentLabel {
   id: number;
   name: string;
+  /** Administrators manage the categories. An agent has at most one. */
+  is_category?: boolean;
+}
+
+/** What the catalog knows about one agent. Null means there is too little to say. */
+export interface CatalogAgent {
+  id: number;
+  updated_at: string | null;
+  pack_passed: boolean;
+  people: number | null;
+  helpful: { percent: number; answers: number } | null;
+}
+
+export interface AgentCatalog {
+  usage_days: number;
+  helpful_days: number;
+  agents: CatalogAgent[];
 }
 
 export type PersonaSharePermission = "EDITOR" | "VIEWER";

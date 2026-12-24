@@ -232,7 +232,7 @@ export default function AgentsTable() {
           placeholder={t("search.placeholder")}
           icon="search"
         />
-        <Section gap={1} flexDirection="row" justifyContent="start">
+        <Section gap={1} flexDirection="row" justifyContent="start" wrap>
           {filterBar}
         </Section>
       </Section>

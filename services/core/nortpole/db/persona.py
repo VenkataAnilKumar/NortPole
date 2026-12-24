@@ -33,6 +33,7 @@ from nortpole.db.models import (
     FederatedConnector__DocumentSet,
     HierarchyNode,
     Persona,
+    Persona__PersonaLabel,
     Persona__Tool,
     Persona__User,
     Persona__UserGroup,
@@ -742,6 +743,18 @@ def create_update_persona(
     return FullPersonaSnapshot.from_model(persona)
 
 
+def labels_for_agent(db_session: Session, label_ids: list[int]) -> list[PersonaLabel]:
+    """The labels to put on one agent. Holds them until the commit, so none becomes a category meanwhile."""
+    labels = db_session.scalars(
+        select(PersonaLabel).where(PersonaLabel.id.in_(label_ids)).order_by(PersonaLabel.id).with_for_update(read=True)
+    ).all()
+    if len(labels) != len(set(label_ids)):
+        raise ValueError("Some label IDs were not found in the database")
+    if sum(label.is_category for label in labels) > 1:
+        raise NortPoleError(NortPoleErrorCode.INVALID_INPUT, "An agent can have only one category.")
+    return list(labels)
+
+
 def update_persona_shared(
     persona_id: int,
     user_ids: list[UUID] | None,
@@ -815,11 +828,7 @@ def update_persona_shared(
     )
 
     if label_ids is not None:
-        labels = (
-            db_session.query(PersonaLabel).filter(PersonaLabel.id.in_(label_ids)).all()
-        )
-        if len(labels) != len(label_ids):
-            raise ValueError("Some label IDs were not found in the database")
+        labels = labels_for_agent(db_session, label_ids)
         persona.labels.clear()
         persona.labels = labels
 
@@ -1069,6 +1078,12 @@ def _user_may_view_persona_owner_email(user: User, persona: Persona) -> bool:
     )
 
 
+def visible_persona_ids(user: User, db_session: Session) -> list[int]:
+    """The agents in this person's list, which `get_minimal_persona_snapshots_for_user` describes."""
+    stmt = _add_user_filters(select(Persona.id), user, get_editable=False)
+    return list(db_session.scalars(_build_persona_filters(stmt, True, False, False)))
+
+
 def get_minimal_persona_snapshots_for_user(
     user: User,
     db_session: Session,
@@ -1095,6 +1110,7 @@ def get_minimal_persona_snapshots_for_user(
                 FederatedConnector__DocumentSet.federated_connector
             ),
         ),
+        selectinload(Persona.user_files),
         selectinload(Persona.hierarchy_nodes),
         selectinload(Persona.attached_documents).selectinload(
             Document.parent_hierarchy_node
@@ -1772,11 +1788,7 @@ def upsert_persona(
 
     labels = None
     if label_ids is not None:
-        labels = (
-            db_session.query(PersonaLabel).filter(PersonaLabel.id.in_(label_ids)).all()
-        )
-        if len(labels) != len(label_ids):
-            raise ValueError("Some label IDs were not found in the database")
+        labels = labels_for_agent(db_session, label_ids)
 
     # Fetch and attach hierarchy_nodes by IDs
     hierarchy_nodes = None
@@ -1840,6 +1852,7 @@ def upsert_persona(
         # Display priority is handled separately in the `display-priority` endpoint.
         # `default` and `built-in` properties can only be set when creating a persona.
         existing_persona.name = name
+        existing_persona.content_updated_at = func.now()
         existing_persona.description = description
         existing_persona.default_model_configuration_id = default_model_configuration_id
         existing_persona.starter_messages = starter_messages
@@ -1922,6 +1935,7 @@ def upsert_persona(
             user_id=user.id if user else None,
             is_public=(is_public if is_public is not None else True),
             name=name,
+            content_updated_at=func.now(),
             description=description,
             builtin_persona=builtin_persona,
             system_prompt=system_prompt or "",
@@ -2123,9 +2137,44 @@ def get_assistant_labels(db_session: Session) -> list[PersonaLabel]:
     return db_session.query(PersonaLabel).all()
 
 
+def _require_free_label_name(db_session: Session, name: str, except_id: int | None = None) -> None:
+    taken = select(PersonaLabel.id).where(func.lower(PersonaLabel.name) == name.lower(), PersonaLabel.id.is_distinct_from(except_id))
+    if db_session.scalar(taken.limit(1)) is not None:
+        raise NortPoleError(NortPoleErrorCode.DUPLICATE_RESOURCE, "A label or category with this name already exists.")
+
+
 def create_assistant_label(db_session: Session, name: str) -> PersonaLabel:
+    _require_free_label_name(db_session, name)
     label = PersonaLabel(name=name)
     db_session.add(label)
+    db_session.commit()
+    return label
+
+
+def add_agent_category(db_session: Session, name: str) -> PersonaLabel:
+    """A label people already use becomes the category, with its agents."""
+    label = db_session.scalars(
+        select(PersonaLabel).where(func.lower(PersonaLabel.name) == name.lower()).order_by(PersonaLabel.id).limit(1).with_for_update()
+    ).first()
+    if label is None:
+        label = PersonaLabel(name=name, is_category=True)
+        db_session.add(label)
+    elif label.is_category:
+        raise NortPoleError(NortPoleErrorCode.DUPLICATE_RESOURCE, "A category with this name already exists.")
+    else:
+        other = aliased(Persona__PersonaLabel)
+        clashes = db_session.scalar(
+            select(func.count(func.distinct(other.persona_id)))
+            .join(Persona__PersonaLabel, Persona__PersonaLabel.persona_id == other.persona_id)
+            .join(PersonaLabel, PersonaLabel.id == other.persona_label_id)
+            .where(Persona__PersonaLabel.persona_label_id == label.id, PersonaLabel.is_category.is_(True))
+        )
+        if clashes:
+            raise NortPoleError(
+                NortPoleErrorCode.CONFLICT,
+                f"{clashes} agents with this label already have another category. Remove the label from them first.",
+            )
+        label.is_category = True
     db_session.commit()
     return label
 
@@ -2135,11 +2184,10 @@ def update_persona_label(
     label_name: str,
     db_session: Session,
 ) -> None:
-    persona_label = (
-        db_session.query(PersonaLabel).filter(PersonaLabel.id == label_id).one_or_none()
-    )
+    persona_label = db_session.get(PersonaLabel, label_id)
     if persona_label is None:
         raise ValueError(f"Persona label with ID {label_id} does not exist")
+    _require_free_label_name(db_session, label_name, except_id=label_id)
     persona_label.name = label_name
     db_session.commit()
 

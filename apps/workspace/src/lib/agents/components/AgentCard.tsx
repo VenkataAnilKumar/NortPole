@@ -4,9 +4,10 @@ import AgentVerificationBadge from "./AgentVerificationBadge";
 import { useNavigation } from "@opal/navigation";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { MinimalAgent } from "@/lib/agents/types";
+import type { CatalogAgent, MinimalAgent } from "@/lib/agents/types";
+import { agentCategory } from "@/lib/agents/catalogView";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
-import { Button, SelectCard, Text, useCreateModal } from "@opal/components";
+import { Badge, Button, SelectCard, Text, useCreateModal } from "@opal/components";
 import { usePinnedAgents } from "@/lib/agents/hooks";
 import { noProp } from "@/lib/utils";
 import { can } from "@/lib/permissions/resource-actions";
@@ -16,7 +17,10 @@ import {
   SvgCopy,
   SvgEdit,
   SvgStar,
+  SvgTag,
   SvgShare,
+  SvgThumbsUp,
+  SvgUsers,
 } from "@opal/icons";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { CopyAgentModal } from "@/lib/agents/components/CopyAgentModal";
@@ -28,6 +32,10 @@ import type { IconProps } from "@opal/types";
 
 export interface AgentCardProps {
   agent: MinimalAgent;
+  /** What the catalog knows about it, once loaded. */
+  facts?: CatalogAgent;
+  /** The number of days `facts.people` covers. */
+  usageDays?: number;
   /** Opens this agent's viewer, which the listing renders. */
   onView: () => void;
   /** This agent's viewer is open: the card keeps its focused look under it. */
@@ -54,7 +62,7 @@ function StarIcon({ className, ...props }: IconProps) {
   );
 }
 
-export function AgentCard({ agent, onView, viewing = false }: AgentCardProps) {
+export function AgentCard({ agent, facts, usageDays, onView, viewing = false }: AgentCardProps) {
   const t = useTranslations("agents");
   const appPosition = useAppPosition();
   const navigation = useNavigation();
@@ -83,6 +91,8 @@ export function AgentCard({ agent, onView, viewing = false }: AgentCardProps) {
     if (!pinned) void setPinned(true);
     appPosition.openAgent(agent.id);
   }, [pinned, setPinned, agent, appPosition]);
+
+  const category = agentCategory(agent);
 
   const pinButton = (
     <PinnedContext.Provider value={pinned}>
@@ -205,7 +215,12 @@ export function AgentCard({ agent, onView, viewing = false }: AgentCardProps) {
                   the uneven padding sits on a plain wrapper. */}
               <div className="px-2 py-1">
                 <Section alignItems="stretch" width="auto" height="fit" gap={1}>
-                  {agent.company_verified_version != null && <AgentVerificationBadge version={agent.company_verified_version} />}
+                  {(agent.company_verified_version != null || category) && (
+                    <Section flexDirection="row" justifyContent="start" height="fit" gap={1} wrap>
+                      {agent.company_verified_version != null && <AgentVerificationBadge version={agent.company_verified_version} />}
+                      {category && <Badge icon={SvgTag} title={category.name} />}
+                    </Section>
+                  )}
                   <Content
                     font="secondary-body"
                     icon={SvgActions}
@@ -214,6 +229,22 @@ export function AgentCard({ agent, onView, viewing = false }: AgentCardProps) {
                     })}
                     titleColor="text-03"
                   />
+                  {facts?.people != null && usageDays !== undefined && (
+                    <Content
+                      font="secondary-body"
+                      icon={SvgUsers}
+                      title={t("card.people.label", { count: facts.people, days: usageDays })}
+                      titleColor="text-03"
+                    />
+                  )}
+                  {facts?.helpful && (
+                    <Content
+                      font="secondary-body"
+                      icon={SvgThumbsUp}
+                      title={t("card.helpful.label", { ...facts.helpful })}
+                      titleColor="text-03"
+                    />
+                  )}
                 </Section>
               </div>
 

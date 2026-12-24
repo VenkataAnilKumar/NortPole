@@ -9,6 +9,7 @@ import {
   Card,
   Divider,
   Dropdown,
+  InputSingleSelect,
   InputTypeInTag,
   MessageCard,
   Tooltip,
@@ -48,6 +49,7 @@ import {
   CODING_AGENT_TOOL_ID,
 } from "@/lib/tools/constants";
 import { Collapsible, Text } from "@opal/components";
+import { withLabel } from "@/lib/agents/catalogView";
 import { InputSwitchField } from "@opal/form";
 import { useDocumentSets } from "@/app/admin/documents/sets/hooks";
 import { useProjectsContext } from "@/lib/projects/providers";
@@ -483,6 +485,9 @@ export default function AgentEditorPage({
 
   // Labels are edited in the Share Agent section and saved with the form
   const { labels: allLabels, createLabel } = useAgentLabels();
+  const categories = (allLabels ?? [])
+    .filter((label) => label.is_category)
+    .sort((a, b) => a.name.localeCompare(b.name));
   const [labelInputValue, setLabelInputValue] = useState("");
   const addAgentLabel = useCallback(
     async (
@@ -496,9 +501,10 @@ export default function AgentEditorPage({
         (label) => label.name.toLowerCase() === trimmed.toLowerCase()
       );
       if (existing) {
-        if (!labelIds.includes(existing.id)) {
-          setFieldValue("label_ids", [...labelIds, existing.id]);
-        }
+        setFieldValue(
+          "label_ids",
+          withLabel(labelIds, existing, allLabels ?? [])
+        );
       } else {
         const newLabel = await createLabel(trimmed);
         if (newLabel) {
@@ -1604,11 +1610,62 @@ export default function AgentEditorPage({
                                   )}
                               </>
                             )}
+                            {categories.length > 0 && (
+                              <InputHorizontal
+                                title={t("editor.share.category.title")}
+                                description={t(
+                                  "editor.share.category.description"
+                                )}
+                              >
+                                <InputSingleSelect
+                                  value={String(
+                                    categories.find((category) =>
+                                      values.label_ids.includes(category.id)
+                                    )?.id ?? "none"
+                                  )}
+                                  defaultOption="none"
+                                  // Also the name a screen reader says; "none" is always there to be shown.
+                                  placeholder={t("editor.share.category.title")}
+                                  options={[
+                                    {
+                                      value: "none",
+                                      title: t("editor.share.category.none"),
+                                    },
+                                    ...categories.map((category) => ({
+                                      value: String(category.id),
+                                      title: category.name,
+                                    })),
+                                  ]}
+                                  onValueChange={(value) => {
+                                    const chosen = categories.find(
+                                      ({ id }) => String(id) === value
+                                    );
+                                    setFieldValue(
+                                      "label_ids",
+                                      chosen
+                                        ? withLabel(
+                                            values.label_ids,
+                                            chosen,
+                                            categories
+                                          )
+                                        : values.label_ids.filter(
+                                            (id) =>
+                                              !categories.some(
+                                                (category) => category.id === id
+                                              )
+                                          )
+                                    );
+                                  }}
+                                />
+                              </InputHorizontal>
+                            )}
                             <Section gap={1} alignItems="stretch">
                               <InputTypeInTag
                                 tags={(allLabels ?? [])
-                                  .filter((label) =>
-                                    values.label_ids.includes(label.id)
+                                  .filter(
+                                    (label) =>
+                                      !label.is_category &&
+                                      values.label_ids.includes(label.id)
                                   )
                                   .map((label) => ({
                                     id: String(label.id),

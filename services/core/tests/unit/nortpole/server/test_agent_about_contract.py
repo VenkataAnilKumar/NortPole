@@ -1,4 +1,4 @@
-"""What the agent page may tell people who can only use an agent."""
+"""What the agent page and the catalog may tell people who can only use an agent."""
 
 import typing
 from uuid import uuid4
@@ -8,6 +8,8 @@ from pydantic import BaseModel, ValidationError
 
 from nortpole.chat.agent_releases import AgentPublishRequest
 from nortpole.server.features.persona.about import AgentAbout
+from nortpole.server.features.persona.api import AgentCategoryRequest, PersonaLabelPatchRequest
+from nortpole.server.features.persona.catalog import AgentCatalog
 
 # Every field of the answer. Adding one is a decision: never a person, a test chat, or the instructions.
 _FIELDS = {
@@ -21,6 +23,12 @@ _FIELDS = {
     "AboutVersion": {"version", "published_at", "status", "change_note"},
     "AgentUsage": {"days", "people", "chats"},
 }
+# The same for the catalog: totals about an agent, never who used or rated it.
+_CATALOG_FIELDS = {
+    "AgentCatalog": {"usage_days", "helpful_days", "agents"},
+    "CatalogAgent": {"id", "updated_at", "pack_passed", "people", "helpful"},
+    "AgentHelpful": {"percent", "answers"},
+}
 
 
 def _models(annotation: typing.Any) -> set[type[BaseModel]]:
@@ -31,6 +39,16 @@ def _models(annotation: typing.Any) -> set[type[BaseModel]]:
 
 def test_the_fields_of_the_answer_are_the_listed_ones() -> None:
     assert {m.__name__: set(m.model_fields) for m in _models(AgentAbout)} == _FIELDS
+    assert {m.__name__: set(m.model_fields) for m in _models(AgentCatalog)} == _CATALOG_FIELDS
+
+
+def test_a_category_needs_a_short_name() -> None:
+    assert AgentCategoryRequest(name=" Legal ").name == PersonaLabelPatchRequest(label_name="Legal\n").label_name == "Legal"
+    for bad in ("", "  ", "x" * 61):
+        with pytest.raises(ValidationError):
+            AgentCategoryRequest(name=bad)
+        with pytest.raises(ValidationError):
+            PersonaLabelPatchRequest(label_name=bad)
 
 
 @pytest.mark.parametrize(("given", "kept"), [(None, None), ("", None), (" \n\x00 ", None), (" New model\n", "New model")])

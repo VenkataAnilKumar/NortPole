@@ -2542,6 +2542,29 @@
         "submitButton": {
           "label": "목록에서 숨기기"
         }
+      },
+      "categories": {
+        "button": "Categories",
+        "title": "Agent categories",
+        "description": "People browse the agent catalog by these. An agent has at most one.",
+        "add": {
+          "input": "New category name",
+          "action": "Add"
+        },
+        "cancel": "Cancel",
+        "empty": "No categories yet.",
+        "failed": "The change couldn't be saved. Try again.",
+        "loadFailed": "The categories couldn't be loaded.",
+        "rename": {
+          "action": "Rename {name}",
+          "input": "New name for {name}",
+          "save": "Save"
+        },
+        "delete": {
+          "action": "Delete {name}",
+          "question": "Delete {name}? Its agents stay, without a category.",
+          "confirm": "Delete"
+        }
       }
     },
     "billing": {
@@ -11984,6 +12007,12 @@
       },
       "copy": {
         "tooltip": "Make My Own Copy"
+      },
+      "people": {
+        "label": "{count, plural, one {# person} other {# people}} in {days, plural, one {# day} other {# days}}"
+      },
+      "helpful": {
+        "label": "{percent}% helpful ({answers, plural, one {# rating} other {# ratings}})"
       }
     },
     "editor": {
@@ -12193,7 +12222,12 @@
           "description": "다른 사용자, 그룹 또는 조직의 모든 구성원과 공유합니다.",
           "title": "이 에이전트 공유"
         },
-        "title": "에이전트 공유"
+        "title": "에이전트 공유",
+        "category": {
+          "title": "Category",
+          "description": "Where people find this agent when they browse. Administrators manage the list.",
+          "none": "No category"
+        }
       },
       "starters": {
         "examples": {
@@ -12282,6 +12316,44 @@
         "knowledge": "지식",
         "spreadsheet": "스프레드시트",
         "meetingNotes": "회의 메모"
+      },
+      "category": {
+        "label": "Category",
+        "all": "All categories",
+        "count": "{count, plural, one {# agent} other {# agents}}"
+      },
+      "quality": {
+        "label": "Quality",
+        "all": "Any quality",
+        "both": "Verified and evaluated",
+        "verified": {
+          "title": "Verified",
+          "description": "An administrator verified the current version"
+        },
+        "evaluated": {
+          "title": "Evaluation passed",
+          "description": "The signed pack it comes from passed its evaluation on at least one model"
+        }
+      },
+      "sort": {
+        "label": "Sort agents",
+        "selected": "Sort: {order}",
+        "recommended": {
+          "title": "Verified first",
+          "description": "Then recently updated"
+        },
+        "used": {
+          "title": "Most used",
+          "description": "By people in {days, plural, one {the last day} other {the last # days}}. Agents with fewer than 5 people are not ranked"
+        },
+        "updated": {
+          "title": "Recently updated",
+          "description": "When a version was published, or the agent was saved"
+        },
+        "name": {
+          "title": "Name",
+          "description": "A to Z"
+        }
       }
     },
     "modals": {
@@ -12554,6 +12626,9 @@
         "company": {
           "label": "회사 에이전트"
         }
+      },
+      "showMore": {
+        "label": "Show more ({count} left)"
       }
     },
     "userVariables": {

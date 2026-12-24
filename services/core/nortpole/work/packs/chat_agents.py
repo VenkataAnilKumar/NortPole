@@ -43,6 +43,14 @@ def pack_evaluations(db: Session, source: PackAgentSource) -> list[NortPolePackE
     ).order_by(NortPolePackEvaluation.run_at.desc())))
 
 
+def packs_that_passed(db: Session, versions: set[tuple[str, str]]) -> set[tuple[str, str]]:
+    """The (pack id, version) pairs that passed their evaluation on at least one model."""
+    if not versions:
+        return set()
+    e = NortPolePackEvaluation
+    return set(db.execute(select(e.pack_id, e.version).where(tuple_(e.pack_id, e.version).in_(versions), e.passed.is_(True))).tuples())
+
+
 def versions_open_to_copying(db: Session, versions: set[tuple[str, str]]) -> set[tuple[str, str]]:
     """The active (pack id, version) pairs whose signer lets people copy the pack's chat agents. Signatures are checked
     when a copy is made, not here."""

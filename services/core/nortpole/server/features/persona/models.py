@@ -555,22 +555,26 @@ class PersonaLabelCreate(BaseModel):
 class PersonaLabelResponse(BaseModel):
     id: int
     name: str
+    is_category: bool = False
 
     @classmethod
     def from_model(cls, category: PersonaLabel) -> "PersonaLabelResponse":
         return PersonaLabelResponse(
             id=category.id,
             name=category.name,
+            is_category=category.is_category,
         )
 
 
 class PersonaLabelSnapshot(BaseModel):
     id: int
     name: str
+    is_category: bool = False
 
     @classmethod
     def from_model(cls, label: PersonaLabel) -> "PersonaLabelSnapshot":
         return PersonaLabelSnapshot(
             id=label.id,
             name=label.name,
+            is_category=label.is_category,
         )
