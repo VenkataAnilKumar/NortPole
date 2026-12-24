@@ -6,6 +6,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   AgentAbout,
+  AgentCatalog,
   DefaultAssistantConfiguration,
   AgentLabel,
   FullAgent,
@@ -83,6 +84,16 @@ export function useAgentAbout(agentId: number | null) {
     errorHandlingFetcher
   );
   return { about: data ?? null, error };
+}
+
+/** What the catalog sorts, filters and labels the cards by. */
+export function useAgentCatalog() {
+  const { data, isLoading } = useSWR<AgentCatalog>(
+    SWR_KEYS.agentCatalog,
+    errorHandlingFetcher,
+    { revalidateOnFocus: false }
+  );
+  return { catalog: data, isLoading };
 }
 
 /**
@@ -363,6 +374,19 @@ export function useAgentLabels() {
     return newLabel;
   };
 
+  /** Throws the server's reason. A label with this name becomes the category. */
+  const createCategory = async (name: string) => {
+    const response = await fetch(SWR_KEYS.adminAgentCategories, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    if (!response.ok) {
+      throw new Error(await parseErrorDetail(response, response.statusText));
+    }
+    await refreshLabels();
+  };
+
   const updateLabel = async (id: number, name: string) => {
     const response = await fetch(SWR_KEYS.adminAgentLabel(id), {
       method: "PATCH",
@@ -403,6 +427,7 @@ export function useAgentLabels() {
     error,
     refreshLabels,
     createLabel,
+    createCategory,
     updateLabel,
     deleteLabel,
   };

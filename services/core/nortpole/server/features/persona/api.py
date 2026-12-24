@@ -1,3 +1,4 @@
+from typing import Annotated
 from uuid import UUID
 
 import puremagic
@@ -11,7 +12,7 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, StringConstraints, model_validator
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -53,6 +54,7 @@ from nortpole.db.persona import (
     can_delete_persona,
     can_edit_persona,
     can_view_persona_stats,
+    add_agent_category,
     create_assistant_label,
     create_update_persona,
     delete_persona_label,
@@ -63,6 +65,7 @@ from nortpole.db.persona import (
     get_persona_count_for_user,
     get_persona_snapshots_for_user,
     get_persona_snapshots_paginated,
+    labels_for_agent,
     is_persona_editable_by_user,
     mark_persona_as_deleted,
     mark_persona_as_not_deleted,
@@ -91,6 +94,7 @@ from nortpole.file_store.serving import (
 )
 from nortpole.server.documents.models import PaginatedReturn
 from nortpole.server.features.persona.about import AgentAbout, about_agent
+from nortpole.server.features.persona.catalog import AgentCatalog, agent_catalog
 from nortpole.server.features.persona.constants import (
     ADMIN_AGENTS_RESOURCE,
     AGENTS_RESOURCE,
@@ -421,6 +425,15 @@ def get_agent_versions(
     return get_agent_release_state(persona_id, user, db_session)
 
 
+@basic_router.get("/catalog")
+def get_agent_catalog(
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> AgentCatalog:
+    """What the catalog sorts and filters the caller's agents by."""
+    return agent_catalog(user, db_session)
+
+
 @basic_router.get("/{persona_id}/about")
 def get_agent_about(
     persona_id: int,
@@ -543,7 +556,8 @@ def update_persona(
         snapshot = draft.to_release_draft()
         if current is not None:
             snapshot = snapshot.model_copy(update={"pilot": current.pilot, "pack_source": current.pack_source})
-        save_agent_release_draft(persona, snapshot, user, db_session)
+        labels = None if draft.label_ids is None else labels_for_agent(db_session, draft.label_ids)
+        save_agent_release_draft(persona, snapshot, user, db_session, labels)
         return FullPersonaSnapshot.from_model(persona)
 
     persona_snapshot = create_update_persona(
@@ -558,8 +572,15 @@ def update_persona(
     return persona_snapshot
 
 
+LabelName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+
+
 class PersonaLabelPatchRequest(BaseModel):
-    label_name: str
+    label_name: LabelName
+
+
+class AgentCategoryRequest(BaseModel):
+    name: LabelName
 
 
 @basic_router.get("/labels")
@@ -588,6 +609,17 @@ def create_label(
             status_code=400,
             detail=f"Label with name '{label.name}' already exists. Please choose a different name.",
         )
+
+
+@admin_router.post("/category")
+def create_category(
+    category: AgentCategoryRequest,
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> PersonaLabelResponse:
+    """Add a category to the agent catalog. A label with this name becomes the category. Renaming and deleting go
+    through the label endpoints below."""
+    return PersonaLabelResponse.from_model(add_agent_category(db_session, category.name))
 
 
 @admin_router.patch("/label/{label_id}")

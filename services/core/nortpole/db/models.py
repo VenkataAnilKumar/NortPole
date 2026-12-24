@@ -4867,6 +4867,8 @@ class Persona(Base):
         viewonly=True,
         overlaps="groups",
     )
+    # When someone last saved the agent. Not touched by sharing, listing or ordering.
+    content_updated_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
     # Whether people who can use this agent may make their own copy of it.
     allow_copy: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
     # The agent this one was copied from, and its published version at the time. Shown only to people who can still
@@ -4986,6 +4988,8 @@ class PersonaLabel(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String, unique=True)
+    # A category of the agent catalog. Administrators manage these, and an agent has at most one.
+    is_category: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     personas: Mapped[list["Persona"]] = relationship(
         "Persona",
         secondary=Persona__PersonaLabel.__table__,

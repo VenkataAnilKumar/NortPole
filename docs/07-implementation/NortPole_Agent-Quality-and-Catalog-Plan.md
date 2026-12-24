@@ -1,6 +1,6 @@
 # NortPole — agent quality and catalog plan
 
-Status: **Steps 0 to 4 built, not independently reviewed; the rest is proposed** · Written: 2026-12-22 · Reviewed against the code and corrected: 2026-12-23 (section 16)
+Status: **Steps 0 to 5 built, not independently reviewed; the rest is proposed** · Written: 2026-12-22 · Reviewed against the code and corrected: 2026-12-23 (section 16)
 
 **Goal.** A reviewer can trust a draft faster, because each claim was checked against its source, and a teammate can find, copy, build and share a good agent without losing the controls NortPole already has.
 
@@ -471,6 +471,25 @@ Access tests on counts, order that stays stable between pages, translation of ca
 
 Walk through with three common jobs: can a new person find the right agent in under a minute?
 
+### Built 2026-12-24
+
+The requirements and design were reviewed against the code before building, by their author. What changed:
+
+| Severity | Finding | Decision |
+| --- | --- | --- |
+| Major | The app already loads every agent a person can use, for the sidebar, Chat and the catalog. Sorting in pages on the server would add a second list that can disagree with the first | One small endpoint, `GET /persona/catalog`, gives what the first list lacks, for the same agents. The page sorts and filters. It draws 60 cards at a time |
+| Major | Sorting by use would show who is ahead among agents whose use the agent page hides | Agents that fewer than 5 people used are all alike in that order, and keep the default order |
+| Major | Ten ratings can come from one person | A helpful rate also needs ratings from at least 5 people. An answer counts once, with its last rating |
+| Major | Nothing recorded when a saved agent was last changed | A new date, set when an agent is created or saved. A published agent uses the date of its version. Agents that exist today have no date until their next save, and come after the dated ones |
+| Major | Anyone who can use the app may create a label, and labels are written in four places | Only an administrator can make, rename or delete a category. One check covers every place that puts labels on an agent |
+| Major | "Evaluated" would claim that the chat agent was tested | The filter is called "Evaluation passed" and says that it is about the signed pack |
+| Minor | Labels changed on a versioned agent were dropped without a word | They are saved at once, because they are not part of a version |
+| Minor | Category names are typed by administrators, so the app can't translate them | They are shown as typed |
+
+Names in the code: `server/features/persona/catalog.py`, `db/agent_usage.py`, `lib/agents/catalogView.ts`, `views/AgentsCatalogPage/page.tsx`, `views/admin/AgentsPage/CategoriesModal.tsx`. Migration `d7f2b4c81a96`.
+
+**Not done yet:** the walk-through with a new person. The author tried search, category and sort, which does not answer the question.
+
 ## 11. Step 6 — Build an agent by describing it
 
 ### Requirements
@@ -594,7 +613,7 @@ Tick a phase only when its review has passed and its fixes are done.
 | 7 Company marketplace | [ ] | [ ] | [ ] | [ ] | [ ] |
 | 8 Agent teams | [ ] | [ ] | [ ] | [ ] | [ ] |
 
-Steps 0 to 2 (2026-12-23) and steps 3 and 4 (2026-12-24) are built ([REVIEW](../REVIEW.md)), but only their author has reviewed them, and neither the accuracy of step 1 nor the quality of the sentences step 2 writes has been measured. Steps 0 to 2 were checked against the code once, by the author (section 16). That does not count as the independent review section 2 asks for, so nothing is ticked.
+Steps 0 to 2 (2026-12-23) and steps 3 to 5 (2026-12-24) are built ([REVIEW](../REVIEW.md)), but only their author has reviewed them, and neither the accuracy of step 1 nor the quality of the sentences step 2 writes has been measured. Steps 0 to 2 were checked against the code once, by the author (section 16). That does not count as the independent review section 2 asks for, so nothing is ticked.
 
 ## 15. Decisions for the owner
 

@@ -22,6 +22,7 @@
  * `useAgentsFilters` returns:
  * - `filtered` — the input agents array with creator and action filters
  *   applied. When no filters are active, this is the original array.
+ *   Pass `link` to keep the selection outside the hook.
  * - `filterBar` — a React node containing the two filter popovers, ready to
  *   render inline.
  */
@@ -79,6 +80,17 @@ function isSystemTool(item: ActionFilterItem): boolean {
 // useAgentsFilters
 // ---------------------------------------------------------------------------
 
+export interface AgentsFilterSelection {
+  creators: string[];
+  actions: string[];
+}
+
+/** For a page that keeps the selection somewhere else, such as in its link. */
+export interface AgentsFilterLink {
+  selection: AgentsFilterSelection;
+  onChange: (change: Partial<AgentsFilterSelection>) => void;
+}
+
 interface UseAgentsFiltersReturn<T extends MinimalAgent> {
   /** The input agents with all active filters applied. */
   filtered: T[];
@@ -94,7 +106,8 @@ interface UseAgentsFiltersReturn<T extends MinimalAgent> {
  * and returns the filtered agents plus a renderable `filterBar`.
  */
 export function useAgentsFilters<T extends MinimalAgent>(
-  agents: T[]
+  agents: T[],
+  link?: AgentsFilterLink
 ): UseAgentsFiltersReturn<T> {
   const t = useTranslations("agents");
   const { user } = useUser();
@@ -104,12 +117,17 @@ export function useAgentsFilters<T extends MinimalAgent>(
 
   // -- Selection state -------------------------------------------------------
 
-  const [selectedCreatorIds, setSelectedCreatorIds] = useState<Set<string>>(
-    new Set()
-  );
-  const [selectedActionKeys, setSelectedActionKeys] = useState<Set<string>>(
-    new Set()
-  );
+  const [own, setOwn] = useState<AgentsFilterSelection>({
+    creators: [],
+    actions: [],
+  });
+  const { creators, actions } = link?.selection ?? own;
+  const selectedCreatorIds = useMemo(() => new Set(creators), [creators]);
+  const selectedActionKeys = useMemo(() => new Set(actions), [actions]);
+  function select(change: Partial<AgentsFilterSelection>) {
+    if (link) link.onChange(change);
+    else setOwn((current) => ({ ...current, ...change }));
+  }
 
   // -- MCP server name lookup ------------------------------------------------
 
@@ -285,17 +303,8 @@ export function useAgentsFilters<T extends MinimalAgent>(
 
   // -- filterBar node --------------------------------------------------------
 
-  const toggleIn =
-    (setSelected: React.Dispatch<React.SetStateAction<Set<string>>>) =>
-    (key: string) =>
-      setSelected((prev) => {
-        const next = new Set(prev);
-        if (next.has(key)) next.delete(key);
-        else next.add(key);
-        return next;
-      });
-  const toggleCreator = toggleIn(setSelectedCreatorIds);
-  const toggleAction = toggleIn(setSelectedActionKeys);
+  const toggled = (keys: string[], key: string) =>
+    keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key];
 
   // Rows for the pickers. The list's own search filters them; system tools
   // sit in a group of their own, above the rest.
@@ -341,7 +350,7 @@ export function useAgentsFilters<T extends MinimalAgent>(
             labelFont="main-ui-action"
             icon={SvgUser}
             state={selectedCreatorIds.size > 0 ? "selected" : "empty"}
-            onClear={() => setSelectedCreatorIds(new Set())}
+            onClear={() => select({ creators: [] })}
           >
             {creatorFilterButtonText}
           </SelectButton>
@@ -350,7 +359,9 @@ export function useAgentsFilters<T extends MinimalAgent>(
           label={creatorFilterButtonText}
           search={{ placeholder: t("filters.creator.search.placeholder") }}
           values={selectedCreatorIds}
-          onSelect={(option) => toggleCreator(option.value)}
+          onSelect={(option) =>
+            select({ creators: toggled(creators, option.value) })
+          }
           items={creatorItems}
         />
       </Dropdown>
@@ -364,7 +375,7 @@ export function useAgentsFilters<T extends MinimalAgent>(
             labelFont="main-ui-action"
             icon={SvgActions}
             state={selectedActionKeys.size > 0 ? "selected" : "empty"}
-            onClear={() => setSelectedActionKeys(new Set())}
+            onClear={() => select({ actions: [] })}
           >
             {actionsFilterButtonText}
           </SelectButton>
@@ -373,7 +384,9 @@ export function useAgentsFilters<T extends MinimalAgent>(
           label={actionsFilterButtonText}
           search={{ placeholder: t("filters.actions.search.placeholder") }}
           values={selectedActionKeys}
-          onSelect={(option) => toggleAction(option.value)}
+          onSelect={(option) =>
+            select({ actions: toggled(actions, option.value) })
+          }
           items={actionItems}
         />
       </Dropdown>

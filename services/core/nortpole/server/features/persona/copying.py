@@ -55,6 +55,7 @@ COPY_RULES: dict[str, Literal["copied", "filtered", "set", "dropped"]] = {
     "user_id": "set",
     "name": "set",
     "is_public": "set",
+    "content_updated_at": "set",
     "copied_from_id": "set",
     "copied_from_version": "set",
     # Only the kind of guided agent, so that the copy has to be tested and published like any other.
