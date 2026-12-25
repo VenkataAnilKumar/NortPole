@@ -3,6 +3,8 @@
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/
 
 import * as Sentry from "@sentry/nextjs";
+// Has to listen for Back and Forward before the router does.
+import "@/lib/historyGuard";
 
 if (process.env.NEXT_PUBLIC_SENTRY_DSN) {
   Sentry.init({

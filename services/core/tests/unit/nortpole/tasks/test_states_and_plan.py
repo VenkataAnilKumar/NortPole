@@ -30,6 +30,12 @@ def test_cancelled_is_final() -> None:
     assert not [a for (st, a) in ALLOWED if st is TaskState.CANCELLED]
 
 
+def test_stopping_a_run_keeps_the_accepted_plan() -> None:
+    assert next_state(TaskState.RUNNING, TaskAction.RUN_STOP) is TaskState.PLAN_ACCEPTED
+    with pytest.raises(InvalidTransition):
+        next_state(TaskState.RUNNING, TaskAction.CANCEL)
+
+
 def test_run_path_and_retry() -> None:
     assert next_state(TaskState.PLAN_ACCEPTED, TaskAction.RUN) is TaskState.RUNNING
     assert next_state(TaskState.RUNNING, TaskAction.DRAFT_DONE) is TaskState.DRAFT_READY

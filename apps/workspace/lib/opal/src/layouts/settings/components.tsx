@@ -111,7 +111,7 @@ function SettingsRoot({
       value={{ animateEnter, loading, error, pageTitle, setPageTitle }}
     >
       {/* Both gutters stay reserved, so the centered page does not shift when content grows a scrollbar. */}
-      <div
+      <main
         id="page-wrapper-scroll-container"
         className="w-full h-full flex flex-col items-center overflow-y-auto [scrollbar-gutter:stable_both-edges]"
       >
@@ -124,7 +124,7 @@ function SettingsRoot({
         >
           <div {...props} />
         </div>
-      </div>
+      </main>
     </SettingsPageContext.Provider>
   );
 }
@@ -287,6 +287,7 @@ function SettingsHeader({
               moreIcon1={moreIcon1}
               moreIcon2={moreIcon2}
               title={title}
+              titleLevel={1}
               description={description}
               editable={editable}
               editButton={editButton}

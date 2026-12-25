@@ -86,6 +86,11 @@ class HierarchyNodeSnapshot(BaseModel):
     link: str | None
     source: DocumentSource
     node_type: HierarchyNodeType
+    # The person asking can't open it: no name, address or link.
+    hidden: bool = False
+
+    def closed(self) -> "HierarchyNodeSnapshot":
+        return self.model_copy(update={"raw_node_id": "", "display_name": "", "link": None, "hidden": True})
 
     @classmethod
     def from_model(cls, node: HierarchyNode) -> "HierarchyNodeSnapshot":
@@ -109,6 +114,11 @@ class AttachedDocumentSnapshot(BaseModel):
     last_modified: datetime | None
     last_synced: datetime | None
     source: DocumentSource | None
+    # The person asking can't open it: no title or link.
+    hidden: bool = False
+
+    def closed(self) -> "AttachedDocumentSnapshot":
+        return self.model_copy(update={"title": "", "link": None, "last_modified": None, "last_synced": None, "hidden": True})
 
     @classmethod
     def from_model(cls, doc: Document) -> "AttachedDocumentSnapshot":

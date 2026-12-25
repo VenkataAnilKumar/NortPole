@@ -865,7 +865,23 @@
     "yourRequests": "Your requests",
     "yourRevisionNote": "Your revision note:",
     "yourSchedules": "Your schedules",
-    "yourSkillsCouldNotBeLoadedTryAgainIn": "Your skills could not be loaded. Try again in a moment."
+    "yourSkillsCouldNotBeLoadedTryAgainIn": "Your skills could not be loaded. Try again in a moment.",
+    "backToYourDrafts": "Back to your drafts",
+    "cancelDraftTitle": "Cancel this draft?",
+    "cancelDraftBody": "This ends the draft for good. You can't edit, approve or export it afterwards.",
+    "claimDecideAgain": "Decide again",
+    "checkNoModel": "No model could be used for this check.",
+    "checkNoAnswer": "The model gave no usable answer for this sentence.",
+    "draftOffline": "The server can't be reached at the moment, so this may be out of date. This page keeps trying.",
+    "draftsNotRefreshed": "The list could not be updated, so it may be out of date.",
+    "draftRequestChanged": "This draft was changed elsewhere since you opened it. If you save, your version replaces it.",
+    "draftRequestClosed": "This draft was started or closed elsewhere, so it can't be changed here now. Copy your text if you want to keep it.",
+    "draftTextChanged": "The draft was changed elsewhere since you began to edit. If you save, your text replaces it.",
+    "draftTextWaits": "The draft is being checked or rewritten, so you can't save now. Your text stays here until you can.",
+    "draftTextClosed": "This draft can't be edited any more. Copy your text if you want to keep it.",
+    "repairChooseAgain": "The draft changed, so choose the sentences again. Your note is still here.",
+    "repairContinuesIfYouLeave": "You can read the draft below, or leave this page. You can edit and approve it when the rewrite ends, or stop the rewrite now.",
+    "repairStop": "Stop rewriting"
   },
   "mcpOAuth": {
     "consent": {
@@ -12003,7 +12019,8 @@
         "tooltip": "Détacher de la barre latérale"
       },
       "by": {
-        "label": "Par"
+        "label": "Par",
+        "colleague": "a colleague"
       },
       "copy": {
         "tooltip": "Make My Own Copy"
@@ -12279,7 +12296,8 @@
       },
       "warnings": {
         "openUrl": "La recherche Web sans la possibilité d'ouvrir des URL peut donner des résultats Web nettement moins bons."
-      }
+      },
+      "hiddenLibrary": "A library you can't open"
     },
     "filters": {
       "actions": {
@@ -12739,6 +12757,12 @@
         "withdrawn": "Version {version}, withdrawn",
         "published": "Published {date}",
         "noNote": "No note about what changed."
+      },
+      "noEdit": {
+        "page": "Agent editor",
+        "title": "You can't edit {name}",
+        "description": "You can use this agent, but not change it. Ask its owner for the right to edit, or make your own copy.",
+        "open": "Open the agent's page"
       }
     },
     "describe": {
@@ -17379,6 +17403,9 @@
         "sortingOrder": {
           "title": "Ordre de tri"
         }
+      },
+      "hidden": {
+        "title": "A document you can't open"
       }
     },
     "documentSets": {

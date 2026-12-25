@@ -107,6 +107,9 @@ import { useUser } from "@/providers/UserProvider";
 import { hasPermission } from "@/lib/permissions/utils";
 import { can } from "@/lib/permissions/resource-actions";
 import { useDraft, draftKey } from "@/hooks/useDraft";
+import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
+import { useUnsavedChangesNavigation } from "@/providers/UnsavedChangesNavigationProvider";
+import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import type { Agent } from "@/lib/agents/types";
 
 // Length of the translated starterExamples array, which is local to
@@ -228,8 +231,16 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
       />
 
       <Dropdown open={popoverOpen} onOpenChange={setPopoverOpen}>
-        <Dropdown.Trigger asChild>
-          <Hoverable.Root group="inputAvatar" width="fit">
+        <Dropdown.Anchor asChild>
+          {/* The button is what opens the list; the picture around it does the same for the mouse. */}
+          <Hoverable.Root
+            group="inputAvatar"
+            width="fit"
+            onClick={(event) => {
+              if (event.target instanceof Element && event.target.closest("button")) return;
+              setPopoverOpen(!popoverOpen);
+            }}
+          >
             <InputAvatar className="relative flex flex-col items-center justify-center h-30 w-30">
               {/* We take the `InputAvatar`'s height/width (in REM) and multiply it by 16 (the REM -> px conversion factor). */}
               <CustomAgentAvatar
@@ -241,14 +252,16 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
               {/* TODO(@raunakab): migrate to opal Button once className/iconClassName is resolved */}
               <div className="absolute bottom-0 left-1/2 -translate-x-1/2 mb-2">
                 <Hoverable.Item group="inputAvatar" variant="appear-on-hover">
-                  <Button prominence="secondary" size="md">
-                    {t("editor.avatar.edit.label")}
-                  </Button>
+                  <Dropdown.Trigger asChild>
+                    <Button type="button" prominence="secondary" size="md">
+                      {t("editor.avatar.edit.label")}
+                    </Button>
+                  </Dropdown.Trigger>
                 </Hoverable.Item>
               </div>
             </InputAvatar>
           </Hoverable.Root>
-        </Dropdown.Trigger>
+        </Dropdown.Anchor>
         <Dropdown.Data
           label={t("editor.avatar.edit.label")}
           items={[
@@ -312,6 +325,13 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
       </Dropdown>
     </>
   );
+}
+
+/** Asks before the changes to an existing agent are left behind. */
+function UnsavedAgentChanges() {
+  const { dirty, isSubmitting } = useFormikContext();
+  const guard = useUnsavedChangesGuard({ isDirty: dirty && !isSubmitting });
+  return <UnsavedChangesModal open={guard.confirmationOpen} onCancel={guard.cancelLeave} onDiscard={guard.discardAndLeave} />;
 }
 
 interface OpenApiToolCardProps {
@@ -478,6 +498,7 @@ export default function AgentEditorPage({
   // unscoped list is sure to carry.
   const { llmProviders: globalLlmProviders, defaultText } = useLanguageModels();
 
+  const { requestNavigation } = useUnsavedChangesNavigation();
   const agentDraftStorageKey = draftKey("agent-editor", "new");
   const clearAgentDraftRef = useRef<(() => void) | null>(null);
   // Tracks the latest user_file_ids so async upload callbacks reconcile against
@@ -1222,6 +1243,8 @@ export default function AgentEditorPage({
             return (
               <>
                 <FormWarningsEffect />
+                {/* A new agent is kept as a draft in this browser instead. */}
+                {existingAgent && <UnsavedAgentChanges />}
 
                 <userFilesModal.Provider>
                   <UserFilesModal
@@ -1332,7 +1355,7 @@ export default function AgentEditorPage({
                           ? t("editor.header.editTitle")
                           : t("editor.header.createTitle")
                       }
-                      cancel
+                      cancel={() => requestNavigation(() => navigation.clampedBack("/"))}
                       stackActionsOnMobile
                       actions={[
                         <Tooltip
@@ -1524,7 +1547,13 @@ export default function AgentEditorPage({
                         onSourcesChange={(sources) =>
                           setFieldValue("selected_sources", sources)
                         }
-                        documentSets={documentSets ?? []}
+                        documentSets={[
+                          ...(documentSets ?? []),
+                          // The agent keeps these when it is saved, unless the person unticks them.
+                          ...(existingAgent?.document_sets ?? [])
+                            .filter((set) => set.hidden)
+                            .map((set) => ({ ...set, name: t("editor.hiddenLibrary") })),
+                        ]}
                         selectedDocumentSetIds={values.document_set_ids}
                         onDocumentSetIdsChange={(ids) =>
                           setFieldValue("document_set_ids", ids)

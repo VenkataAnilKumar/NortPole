@@ -890,3 +890,47 @@ A separate session reviewed steps 0 to 6 of the [agent quality and catalog plan]
 **Tests.** 11 new database tests with real limits and usage records, 1 for the overview, and 30 more unit test cases. Each part of the fixes was removed in turn, 35 removals over both rounds, and the tests caught every one. The full database suite: 369 passed, 150 skipped, and the same 4 failures as before, which need a search index. The CI set: 699 passed. The migrations ran down and up, with and without the old index. On the local 7B model, a real plan and a real check were recorded for their owner.
 
 **Not checked,** by the reviewer or since: the whole flow as a signed-out or second person over HTTP, the pages in a browser, a killed server with real runs, several API servers at once, an upgrade with several tenants, the accuracy of the claim checker on a strong model, and runs longer than five minutes. The two corrected texts were not looked at in a browser.
+
+## Browser review of steps 0 to 6, 2026-12-25
+
+A separate session used the pages of steps 0 to 6 in a browser, with two users, at three widths, in light and dark. It ran the same kind of model as the author, so it does not replace a person. It found 2 Blocker, 6 Major and 14 Minor problems. The author confirmed the Blockers and Majors in the code; all are fixed, and so are the Minor ones except for the contrast in number 13.
+
+| # | Severity | Finding | Fix |
+| --- | --- | --- | --- |
+| B1 | Blocker | Anyone who could use a public agent saw the names and descriptions of its private libraries, in the quick view and in the API. | The server blanks libraries and documents that the person can't open (`db/agent_knowledge.py`). The quick view gives only the number of closed libraries. An editor's save keeps what is blanked. |
+| B2 | Blocker | "Approve" stayed available while the draft was being edited. It approved the old text and dropped the edit. | No approval, cancelling or sending back while the editor is open. |
+| M1 | Major | Typed text vanished when the draft changed in another tab. | The text stays, with a notice that saving replaces the newer version. Earlier versions stay in the history. |
+| M2 | Major | An action on a draft that had changed failed without a word. | The reason stays on the page, next to the draft as it is now. |
+| M3 | Major | One click on "Cancel draft" or "Cancel run" ended the draft for good. | "Cancel draft" asks first. "Cancel run" goes back to the accepted plan, which can be run again. |
+| M4 | Major | The Runs page stopped updating while a plan was drafted or sentences were checked. | It keeps asking in these states too. |
+| M5 | Major | Almost every action dropped the keyboard focus to the top of the page. | `useKeepFocus` gives it back to the button, or moves it to the progress, the sentence or the heading. Used for drafts, packs and "describe an agent". "Show more" moves to the first new card, "Open agent page" to the title. |
+| M6 | Major | On a phone, opening a draft seemed to do nothing, because it opened below the list. | The page goes to the draft, which has a button back to the list. |
+
+**The Minor ones.** 1: "By NortPole" on agents whose owner is hidden is now "a colleague" or the group. 2: a decision about a sentence can be taken back. 3: "Not checked" says when no model could be used or its answer was no use. 4: a rewrite is no longer called a check. 5: the chosen sentences and the note survive a refusal. 6: the list shows the open draft's current state. 7: a failed refresh keeps the list, and the page no longer claims that work goes on. 8: the open draft is in the address. 9: long titles wrap. 10: the edit address says that you can't edit, or that the agent is not available, where it used to go to the start page. 11: the versions of a private agent answered 403, which gave away that it exists; now 404. 12: the selected catalog tab scrolls into view. 13: names, headings and a main landmark were missing. 14: leaving the agent editor with unsaved changes asks first; a new agent is still kept as a draft in the browser.
+
+**Not fixed.** The text of a selected menu option has a contrast of 3.9 to 1 in both themes, where 4.5 is needed. The colour belongs to the design system and is used in every menu, so changing it is a decision for the whole app.
+
+**Known gaps**
+
+- The kinds of sources an agent uses (such as "Google Drive") are still sent for libraries that the person can't open.
+- Folder names are not hidden: in this edition every folder name is open to everyone, everywhere in the product.
+- A new agent's unsaved text is kept as a draft in the browser, so leaving it asks nothing.
+- The administrator's Slack channel settings still show full library names.
+- The new texts are in English in all nine language files.
+
+**Tests.** New: 4 database tests of hidden knowledge, tests of running a stopped run again and of taking a decision back, 12 tests of the drafts page and 4 of the Runs page. The web suite passed (4,433 tests, before the 4 for the Runs page). The full database suite: 374 passed, 150 skipped, 5 failed. Four are the known ones that need a search index. The fifth, a quality report test, failed only in the first hour after midnight UTC; it is corrected and passes. The author then repeated the steps behind B1, B2, M1 to M3, M5 and M6 in a browser with a second user. axe found nothing on these pages but the contrast above and the sidebar links outside a landmark, which is so on every page.
+
+**Scripted or not checked.** The model and the evidence step were scripted, and it was a development server. The author did not look at M4 and the focus on the packs page in a browser after the fix; the reviewer did. Not checked: a limit reached while a plan waits, sending an approved draft, packs with blocking rules or automatic rounds, failed runs and shared schedules on the Runs page, verified agents, the share and publish dialogs, saving a new agent, templates, a server stop during an evaluation, renaming or deleting a category, and a whole flow by keyboard or with a screen reader.
+
+**The reviewer's second look.** The reviewer repeated its steps on the fixes and confirmed B1, B2 and M1 to M6, and the Minor ones 1, 2, 5, 8 and 10 to 13. Number 14 held for links and "Cancel", not for the browser's Back. It did not look again at 3, 4, 6, 7 and 9. It found six more points. All are real; five are fixed and one was a mistake in this document.
+
+| # | Severity | Finding | Fix |
+| --- | --- | --- | --- |
+| N1 | Major | Someone who scrolled down to read a draft during a check was thrown back up when it ended. Added by the fix for M5. | The page does not scroll when the old place was scrolled out of view. |
+| N2 | Major | An editor could not save an agent whose only attached document they can't open. With others attached, the closed one was dropped without a word. | What is attached stays, as for libraries. Nobody can add a document that they can't open. |
+| N3 | Minor | The browser's Back dropped unsaved work without a question, in the agent editor and on the drafts page. | Back and Forward ask too, on every page that uses `useUnsavedChangesGuard`. `lib/historyGuard.ts` has to load before the router, so `instrumentation-client.ts` loads it. |
+| N4 | Minor | This document said that folder names are hidden. | Corrected above. |
+| N5 | Minor | The keyboard focus was lost after Escape in "Discard unsaved changes?". | It goes back to where the person was. |
+| N6 | Minor | On a phone, "Back to your drafts" was just above the visible part. | The page scrolls to the button. |
+
+The author checked N1, N3, N5 and N6 in a browser, on a development server and on a production build; without its fix, N1 came back. N2 has a database test. The web suite: 4,443 passed. The full database suite: 376 passed, 150 skipped, and the 4 known failures. In Chromium only; the reviewer has not looked at these five.

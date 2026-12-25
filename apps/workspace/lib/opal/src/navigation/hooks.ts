@@ -299,6 +299,22 @@ export class Navigation {
   }
 }
 
+/** Whether this page was opened from another page of the app, not by loading it or going back to it. */
+export function wasOpenedInApp(): boolean {
+  return depthStamp !== null && depthStamp.href === window.location.href;
+}
+
+/**
+ * Where the current entry is in the history: it grows by one with every page
+ * opened. A browser without the Navigation API counts only the app's entries.
+ */
+export function historyPosition(): number {
+  const { navigation } = window as {
+    navigation?: { currentEntry?: { index: number } | null };
+  };
+  return navigation?.currentEntry?.index ?? currentDepth();
+}
+
 export function useNavigation(): Navigation {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();

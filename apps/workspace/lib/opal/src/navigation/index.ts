@@ -6,6 +6,8 @@
 export {
   useNavigation,
   useRouteRendering,
+  wasOpenedInApp,
+  historyPosition,
   loadPage,
   clearQueryParameter,
   Navigation,

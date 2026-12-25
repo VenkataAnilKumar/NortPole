@@ -172,6 +172,14 @@ class DocumentSetSummary(BaseModel):
     federated_connector_summaries: list[FederatedConnectorSummary] = Field(
         default_factory=list
     )
+    # An agent's library that the person asking can't open: only the id is filled in.
+    hidden: bool = False
+
+    def closed(self) -> "DocumentSetSummary":
+        return DocumentSetSummary(
+            id=self.id, name="", description=None, cc_pair_summaries=[], is_up_to_date=True, is_public=False,
+            users=[], groups=[], hidden=True,
+        )
 
     @classmethod
     def from_model(

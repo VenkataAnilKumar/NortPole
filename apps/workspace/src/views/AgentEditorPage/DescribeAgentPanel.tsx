@@ -18,6 +18,7 @@ import {
   type DraftTool,
   type SuggestedChange,
 } from "@/lib/agents/describe";
+import useKeepFocus from "@/hooks/useKeepFocus";
 import type { AgentPilotKind } from "@/lib/agents/pilots";
 
 const MAX_REQUEST = 4000;
@@ -48,6 +49,8 @@ export default function DescribeAgentPanel({ mayChooseTemplate }: { mayChooseTem
   const running = useRef<AbortController | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => () => running.current?.abort(), []);
+  const panel = useRef<HTMLDivElement>(null);
+  useKeepFocus(panel);
 
   const changing = values.instructions.trim() !== "";
   const changes = proposal ? suggestedChanges(proposal, values) : [];
@@ -137,6 +140,7 @@ export default function DescribeAgentPanel({ mayChooseTemplate }: { mayChooseTem
   const noLibrary = fresh && empty("document_set_ids") && !changes.some((change) => "library" in change);
 
   return (
+    <div ref={panel} className="w-full">
     <Card border="solid" rounding={4}>
       <Section gap={3} alignItems="stretch" height="fit">
         <Content
@@ -147,6 +151,7 @@ export default function DescribeAgentPanel({ mayChooseTemplate }: { mayChooseTem
         />
         <InputTextArea
           ref={input}
+          data-focus-home=""
           aria-label={t(changing ? "describe.changeTitle" : "describe.title")}
           placeholder={t(changing ? "describe.changePlaceholder" : "describe.placeholder")}
           rows={3}
@@ -162,7 +167,9 @@ export default function DescribeAgentPanel({ mayChooseTemplate }: { mayChooseTem
         />
         {questions.length > 0 && !busy && (
           <Section gap={2} alignItems="stretch" height="fit">
-            <Text as="p" color="text-04" role="status">{t("describe.questions")}</Text>
+            <div tabIndex={-1} data-focus-first="">
+              <Text as="p" color="text-04" role="status">{t("describe.questions")}</Text>
+            </div>
             {questions.map(({ question, answer }, index) => (
               <label key={question} className="block w-full space-y-1">
                 <Text as="span" color="text-05">{question}</Text>
@@ -183,7 +190,9 @@ export default function DescribeAgentPanel({ mayChooseTemplate }: { mayChooseTem
         <Section flexDirection="row" justifyContent="start" height="fit" gap={2} wrap>
           {busy ? (
             <>
-              <Text as="p" color="text-03" role="status">{t("describe.working")}</Text>
+              <div tabIndex={-1} data-focus-first="">
+                <Text as="p" color="text-03" role="status">{t("describe.working")}</Text>
+              </div>
               <Button type="button" prominence="secondary" onClick={stop}>{t("describe.stop")}</Button>
             </>
           ) : questions.length > 0 ? (
@@ -219,7 +228,7 @@ export default function DescribeAgentPanel({ mayChooseTemplate }: { mayChooseTem
         {proposal && (
           <section aria-labelledby={`${id}-changes`} className="w-full">
             <Section gap={3} alignItems="stretch" height="fit">
-              <div id={`${id}-changes`} role="heading" aria-level={3} tabIndex={-1} ref={(node) => node?.scrollIntoView?.({ block: "nearest" })}>
+              <div id={`${id}-changes`} role="heading" aria-level={3} tabIndex={-1} data-focus-first="" ref={(node) => node?.scrollIntoView?.({ block: "nearest" })}>
                 <Text font="main-ui-action" color="text-05" role="status">
                   {changes.length ? t("describe.changes", { count: changes.length }) : t("describe.noChanges")}
                 </Text>
@@ -267,6 +276,7 @@ export default function DescribeAgentPanel({ mayChooseTemplate }: { mayChooseTem
         )}
       </Section>
     </Card>
+    </div>
   );
 }
 

@@ -105,6 +105,9 @@ interface ContentBaseProps {
   /** ARIA role on the title element. */
   role?: string;
 
+  /** The title is a heading of the page, which a screen reader can jump to and a script can focus. */
+  titleLevel?: 1 | 2 | 3;
+
   /** Enable inline editing of the title. */
   editable?: boolean;
 
@@ -373,6 +376,7 @@ function Content({
   titleMaxLines,
   titleTooltip,
   titleOverflowTooltip = true,
+  titleLevel,
   descriptionMaxLines,
   strikethrough,
   suffix,
@@ -510,7 +514,9 @@ function Content({
                     ? toPlainString(title)
                     : undefined
                 }
-                role={role}
+                role={titleLevel ? "heading" : role}
+                aria-level={titleLevel}
+                tabIndex={titleLevel ? -1 : undefined}
                 onClick={editable ? handleTitleClick : undefined}
               >
                 {title}

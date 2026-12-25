@@ -4,8 +4,9 @@ import { ResponsiveLayout } from "@opal/layouts";
 import { ActionButton, NativeInput, NativeSelect, NativeTextArea } from "@opal/components";
 import { useTranslations as useWorkspaceTranslations } from "next-intl";
 import type { JsonValue } from "@/lib/json";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import useSWR from "swr";
+import useKeepFocus from "@/hooks/useKeepFocus";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 
 interface Signer {
@@ -71,6 +72,8 @@ export default function PacksAdminPage() {
   const [handTo, setHandTo] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const page = useRef<HTMLDivElement>(null);
+  useKeepFocus(page, busy);
 
   // A pack belongs to the signer of its newest version; the list is newest first within each pack.
   const owners = new Map<string, string>();
@@ -93,9 +96,9 @@ export default function PacksAdminPage() {
   }
 
   return (
-    <ResponsiveLayout display="flex" className="mx-auto w-full max-w-4xl flex-col gap-6 p-4 sm:p-8" data-testid="packs-admin-page">
+    <ResponsiveLayout ref={page} display="flex" className="mx-auto w-full max-w-4xl flex-col gap-6 p-4 sm:p-8" data-testid="packs-admin-page">
       <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold text-text-05">{workspaceText("packs")}</h1>
+        <h1 tabIndex={-1} data-focus-home="" className="text-2xl font-semibold text-text-05">{workspaceText("packs")}</h1>
         <p className="text-sm text-text-03">{workspaceText("installSignedPacksAndChooseTheActiveVersionActivating")}</p>
       </header>
       {message && <p role={message === HELD ? "status" : "alert"} data-testid="packs-message" className={`text-sm ${message === HELD ? "text-text-05" : "text-status-text-error-05"}`}>{message}</p>}
@@ -179,7 +182,7 @@ export default function PacksAdminPage() {
         <h2 id="versions-h" className="mb-2 text-base font-semibold text-text-05">{workspaceText("installedVersions")}</h2>
         <ul className="flex flex-col gap-3">
           {(versions ?? []).map((v) => (
-            <li key={`${v.pack_id}-${v.version}`} className={card} data-testid="version-item">
+            <li key={`${v.pack_id}-${v.version}`} className={card} data-testid="version-item" tabIndex={-1} data-focus-place={`${v.pack_id}-${v.version}`} aria-label={`${v.name} ${v.version}`}>
               <ResponsiveLayout display="flex" className="flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h3 className="truncate text-base font-semibold text-text-05">{v.name} <span className="font-normal text-text-03">{v.version}</span></h3>

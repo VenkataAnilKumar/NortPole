@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { AgentCard, AgentViewer } from "@/lib/agents/components";
 import { useUser } from "@/providers/UserProvider";
@@ -206,6 +206,19 @@ export default function AgentsCatalogPage() {
   const [shown, setShown] = useState({ viewKey, cards: CARDS_AT_ONCE });
   const cardsShown = shown.viewKey === viewKey ? shown.cards : CARDS_AT_ONCE;
 
+  // "Show more" moves down or goes away, so the keyboard goes on at the first card it added.
+  const firstNewCard = useRef<number | null>(null);
+  useEffect(() => {
+    if (firstNewCard.current === null) return;
+    document.querySelectorAll<HTMLElement>("[data-agent-card]")[firstNewCard.current]?.focus();
+    firstNewCard.current = null;
+  });
+  // On a phone the tabs are wider than the screen.
+  const tabs = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    tabs.current?.querySelector("[role='tab'][aria-selected='true']")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [activeTab, isLoading, factsLoading]);
+
   const search = useSearchableGrid({
     query: searchQuery,
     setQuery: setSearchQuery,
@@ -253,7 +266,7 @@ export default function AgentsCatalogPage() {
                 onChange={setSearchQuery}
               />
             </div>
-            <div className="min-w-0 overflow-x-auto lg:shrink-0">
+            <div ref={tabs} className="min-w-0 overflow-x-auto lg:shrink-0">
               <Tabs
                 value={activeTab}
                 onValueChange={(value) => {
@@ -340,7 +353,10 @@ export default function AgentsCatalogPage() {
               <Section height="fit">
                 <Button
                   prominence="secondary"
-                  onClick={() => setShown({ viewKey, cards: cardsShown + CARDS_AT_ONCE })}
+                  onClick={() => {
+                    firstNewCard.current = cardsShown;
+                    setShown({ viewKey, cards: cardsShown + CARDS_AT_ONCE });
+                  }}
                 >
                   {t("navigation.showMore.label", { count: agentCount - cardsShown })}
                 </Button>

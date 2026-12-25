@@ -306,7 +306,7 @@ export default function SourceHierarchyBrowser({
   // Note: useState (not useMemo) because this is modified independently when users select/deselect documents
   const [selectedDocumentDetails, setSelectedDocumentDetails] = useState<
     Map<string, DocumentSummary>
-  >(() => new Map(initialAttachedDocuments?.map((doc) => [doc.id, doc]) ?? []));
+  >(() => new Map(initialAttachedDocuments?.map((doc) => [doc.id, doc.hidden ? { ...doc, title: t("browser.hidden.title") } : doc]) ?? []));
 
   // Ref for scroll container
   const scrollContainerRef = useRef<HTMLDivElement>(null);

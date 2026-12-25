@@ -199,6 +199,7 @@ export interface AgentViewerModalProps {
 export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
   const t = useTranslations("agents.modals");
   const card = useTranslations("agents.card");
+  const page = useTranslations("agents.page");
   const navigation = useNavigation();
   const appPosition = useAppPosition();
   const { allRecentFiles } = useProjectsContext();
@@ -232,6 +233,7 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
         pilot.libraries.some((library) => library.id === set.id)
       )
     : agent.document_sets;
+  const hiddenLibraries = documentSets?.filter((set) => set.hidden).length ?? 0;
   const hasKnowledge =
     Boolean(documentSets?.length) ||
     (!pilot && Boolean(agent.hierarchy_nodes?.length || agent.user_file_ids?.length));
@@ -316,7 +318,7 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
             <Content
               font="main-ui-body"
               icon={SvgUser}
-              title={agent.owner?.email ?? "NortPole"}
+              title={agent.owner?.email ?? agent.owner_group?.name ?? "NortPole"}
               titleColor="text-03"
               width="fit"
             />
@@ -403,7 +405,7 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
                     wrap
                     alignItems="start"
                   >
-                    {documentSets?.map((docSet) => (
+                    {documentSets?.filter((set) => !set.hidden).map((docSet) => (
                       <DocumentSetCard key={docSet.id} documentSet={docSet} />
                     ))}
                     {!pilot && agent.user_file_ids?.map((fileId) => {
@@ -411,6 +413,9 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
                       if (!file) return null;
                       return <FileCard key={fileId} file={file} />;
                     })}
+                    {hiddenLibraries > 0 && (
+                      <Text color="text-03">{page("access.reads.hidden", { count: hiddenLibraries })}</Text>
+                    )}
                   </Section>
                 ) : (
                   <EmptyMessageCard
@@ -487,6 +492,7 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
                 description={t("viewer.overwritePrompts.description")}
               >
                 <InputSwitch
+                  aria-label={t("viewer.overwritePrompts.title")}
                   disabled
                   checked={agent.replace_base_system_prompt}
                 />

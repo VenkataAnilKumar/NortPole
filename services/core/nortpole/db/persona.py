@@ -17,6 +17,7 @@ from nortpole.db.agent_copies import copyable_agent_ids
 from nortpole.db.agent_releases import active_agent_release, lock_agent_release_state
 from nortpole.db.constants import SLACK_BOT_PERSONA_PREFIX
 from nortpole.db.document_access import get_accessible_documents_by_ids
+from nortpole.db.agent_knowledge import hide_closed_knowledge
 from nortpole.db.document_set import filter_document_set_ids_by_user_access
 from nortpole.db.enums import (
     AccountType,
@@ -740,7 +741,9 @@ def create_update_persona(
         )
     ).one()
 
-    return FullPersonaSnapshot.from_model(persona)
+    snapshot = FullPersonaSnapshot.from_model(persona)
+    hide_closed_knowledge([snapshot], user, db_session, saved=True)
+    return snapshot
 
 
 def labels_for_agent(db_session: Session, label_ids: list[int]) -> list[PersonaLabel]:
@@ -1149,6 +1152,7 @@ def get_minimal_persona_snapshots_for_user(
         for persona in results
     ]
     stamp_persona_permissions(snapshots, results, user, db_session, user_group_ids)
+    hide_closed_knowledge(snapshots, user, db_session)
     return snapshots
 
 
@@ -1195,6 +1199,7 @@ def get_persona_snapshots_for_user(
     snapshots = [PersonaSnapshot.from_model(persona) for persona in results]
     user_group_ids = get_user_group_ids_for_user(db_session, user.id)
     stamp_persona_permissions(snapshots, results, user, db_session, user_group_ids)
+    hide_closed_knowledge(snapshots, user, db_session)
     return snapshots
 
 
@@ -1314,6 +1319,7 @@ def get_minimal_persona_snapshots_paginated(
         for persona in results
     ]
     stamp_persona_permissions(snapshots, results, user, db_session, user_group_ids)
+    hide_closed_knowledge(snapshots, user, db_session)
     return snapshots
 
 
@@ -1391,6 +1397,7 @@ def get_persona_snapshots_paginated(
     snapshots = [PersonaSnapshot.from_model(persona) for persona in results]
     user_group_ids = get_user_group_ids_for_user(db_session, user.id)
     stamp_persona_permissions(snapshots, results, user, db_session, user_group_ids)
+    hide_closed_knowledge(snapshots, user, db_session)
     return snapshots
 
 
@@ -1821,7 +1828,8 @@ def upsert_persona(
                     "Cannot attach hierarchy nodes you don't have access to"
                 )
 
-    # Fetch and attach documents by IDs, filtering for access permissions
+    # Fetch and attach documents by IDs, filtering for access permissions. Like libraries and folders, what is attached
+    # already stays when the person saving can't open it.
     attached_documents = None
     if document_ids is not None:
         user_email = user.email if user else None
@@ -1835,6 +1843,11 @@ def upsert_persona(
             external_group_ids=external_group_ids,
             user_id=user.id if user else None,
         )
+        if existing_persona and not recycling_deleted:
+            open_ids = {d.id for d in attached_documents}
+            attached_documents += [
+                d for d in existing_persona.attached_documents if d.id in document_ids and d.id not in open_ids
+            ]
         if not attached_documents and document_ids:
             raise ValueError("documents not found or not accessible")
 

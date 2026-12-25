@@ -96,6 +96,8 @@ export function ClaimCheck({
       )}
       {check.reason === "no_quote" && <p className="mt-0.5 text-text-03">{t("checkNoQuote")}</p>}
       {check.reason === "too_long" && <p className="mt-0.5 text-text-03">{t("checkTooLong")}</p>}
+      {check.reason === "no_model" && <p className="mt-0.5 text-text-03">{t("checkNoModel")}</p>}
+      {check.reason === "failed" && <p className="mt-0.5 text-text-03">{t("checkNoAnswer")}</p>}
       {claim.decision === "remove" && <p className="mt-0.5 text-text-03">{t("checkRemoved")}</p>}
       {claim.decision === "keep" && claim.reason && (
         <p className="mt-0.5 break-words text-text-03">{t("checkKeptBecause", { reason: claim.reason })}</p>

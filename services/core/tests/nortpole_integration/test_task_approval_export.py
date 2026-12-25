@@ -310,3 +310,17 @@ def test_removing_the_only_unsupported_sentence_meets_the_pack_rule(world) -> No
         t = api.decide_claim(t.id, 1, api.ClaimDecision(version=t.version, decision="remove"), user=u, db_session=s)
         assert [r["passed"] for r in t.rule_results] == [True]
         assert api.approve_draft(t.id, api.Approve(version=t.version, draft_hash=t.draft_hash), user=u, db_session=s).state is TaskState.APPROVED
+
+
+def test_a_decision_can_be_taken_back(world) -> None:  # type: ignore[no-untyped-def]
+    with get_session_with_current_tenant() as s:
+        u, t = _ready(s, world["u"], "Receipts are due in 30 days [1]. Late ones are refused. Hats are fine.")
+        text, first = t.draft_text, t.draft_hash
+        for decision in ("remove", "keep"):
+            t = api.decide_claim(t.id, 1, api.ClaimDecision(version=t.version, decision=decision), user=u, db_session=s)
+            assert t.draft_claims[1]["decision"] == decision
+            t = api.decide_claim(t.id, 1, api.ClaimDecision(version=t.version, decision=None), user=u, db_session=s)
+            assert (t.draft_claims[1]["decision"], t.draft_text, t.draft_hash) == (None, text, first)
+        # An open point again, so nothing can be approved.
+        with pytest.raises(NortPoleError):
+            api.approve_draft(t.id, api.Approve(version=t.version, draft_hash=t.draft_hash), user=u, db_session=s)
