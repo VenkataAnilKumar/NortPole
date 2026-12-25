@@ -62,7 +62,7 @@ export const KnowledgeAddView = memo(function KnowledgeAddView({
             aria-label="knowledge-add-document-sets"
             rightChildren={
               selectedDocumentSetIds.length > 0 ? (
-                <Text font="main-ui-action" color="action-selection-05">
+                <Text font="main-ui-action" color="action-selection-06">
                   {format.number(selectedDocumentSetIds.length)}
                 </Text>
               ) : undefined
@@ -82,7 +82,7 @@ export const KnowledgeAddView = memo(function KnowledgeAddView({
           aria-label="knowledge-add-files"
           rightChildren={
             selectedFileIds.length > 0 ? (
-              <Text font="main-ui-action" color="action-selection-05">
+              <Text font="main-ui-action" color="action-selection-06">
                 {format.number(selectedFileIds.length)}
               </Text>
             ) : undefined
@@ -115,7 +115,7 @@ export const KnowledgeAddView = memo(function KnowledgeAddView({
                 aria-label={`knowledge-add-source-${connectedSource.source}`}
                 rightChildren={
                   selectionCount > 0 ? (
-                    <Text font="main-ui-action" color="action-selection-05">
+                    <Text font="main-ui-action" color="action-selection-06">
                       {format.number(selectionCount)}
                     </Text>
                   ) : undefined

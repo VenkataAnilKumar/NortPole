@@ -51,8 +51,8 @@
 .opal-dropdown-scroll
   .interactive[data-interactive-variant="select-heavy"][data-interactive-state="selected"][data-disabled] {
   @apply bg-[var(--action-selection-01)];
-  --interactive-foreground: var(--action-selection-05);
-  --interactive-foreground-icon: var(--action-selection-05);
+  --interactive-foreground: var(--action-selection-06);
+  --interactive-foreground-icon: var(--action-selection-06);
 }
 
 .opal-dropdown-scroll[data-under-search] {

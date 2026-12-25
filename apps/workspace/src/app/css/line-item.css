@@ -157,7 +157,7 @@
   color: var(--text-04) !important;
 
   .group\/LineItem[data-selected="true"] & {
-    color: var(--action-selection-05) !important;
+    color: var(--action-selection-06) !important;
   }
 }
 
@@ -210,7 +210,7 @@
   @apply stroke-text-03;
 
   .group\/LineItem[data-selected="true"] & {
-    @apply stroke-action-selection-05;
+    @apply stroke-action-selection-06;
   }
 }
 
