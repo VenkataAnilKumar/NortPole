@@ -1,7 +1,7 @@
 "use client";
 
 import { historyPosition, useNavigation } from "@opal/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { Route } from "next";
 import { guardHistory } from "@/lib/historyGuard";
 import { useUnsavedChangesNavigation } from "@/providers/UnsavedChangesNavigationProvider";
@@ -10,6 +10,12 @@ interface UnsavedChangesGuardOptions {
   isDirty: boolean;
   onDiscard?: () => void;
 }
+
+/** Goes through the history again, this time without a question. */
+const travel = (steps: number, leaving: RefObject<boolean>) => () => {
+  leaving.current = true;
+  window.history.go(steps);
+};
 
 export default function useUnsavedChangesGuard({
   isDirty,
@@ -101,10 +107,7 @@ export default function useUnsavedChangesGuard({
       const steps = historyPosition() - home.position || -1;
       away.current = true;
       window.history.go(-steps);
-      requestLeave(() => {
-        leaving.current = true;
-        window.history.go(steps);
-      });
+      requestLeave(travel(steps, leaving));
     });
   }, [isDirty, requestLeave]);
 
