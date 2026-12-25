@@ -77,7 +77,7 @@ function ColumnVisibilityPopover<TData extends RowData>({
                       <Badge title={strings.alwaysShown} color="info" />
                     </div>
                   ) : isVisible ? (
-                    <SvgCheck size={16} className="text-action-selection-05" />
+                    <SvgCheck size={16} className="text-action-selection-06" />
                   ) : undefined
                 }
                 onClick={canHide ? () => column.toggleVisibility() : undefined}

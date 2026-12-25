@@ -165,6 +165,7 @@ const COLOR_CONFIG: Record<TextColor, string | null> = {
   "text-dark-03": "text-text-dark-03",
   "text-dark-05": "text-text-dark-05",
   "action-selection-05": "text-action-selection-05",
+  "action-selection-06": "text-action-selection-06",
   "status-error-01": "text-status-error-01",
   "status-error-02": "text-status-error-02",
   "status-error-05": "text-status-error-05",

@@ -893,7 +893,7 @@ A separate session reviewed steps 0 to 6 of the [agent quality and catalog plan]
 
 ## Browser review of steps 0 to 6, 2026-12-25
 
-A separate session used the pages of steps 0 to 6 in a browser, with two users, at three widths, in light and dark. It ran the same kind of model as the author, so it does not replace a person. It found 2 Blocker, 6 Major and 14 Minor problems. The author confirmed the Blockers and Majors in the code; all are fixed, and so are the Minor ones except for the contrast in number 13.
+A separate session used the pages of steps 0 to 6 in a browser, with two users, at three widths, in light and dark. It ran the same kind of model as the author, so it does not replace a person. It found 2 Blocker, 6 Major and 14 Minor problems. The author confirmed the Blockers and Majors in the code; all are fixed, and so are the Minor ones. The contrast in number 13 followed later that day.
 
 | # | Severity | Finding | Fix |
 | --- | --- | --- | --- |
@@ -908,7 +908,7 @@ A separate session used the pages of steps 0 to 6 in a browser, with two users, 
 
 **The Minor ones.** 1: "By NortPole" on agents whose owner is hidden is now "a colleague" or the group. 2: a decision about a sentence can be taken back. 3: "Not checked" says when no model could be used or its answer was no use. 4: a rewrite is no longer called a check. 5: the chosen sentences and the note survive a refusal. 6: the list shows the open draft's current state. 7: a failed refresh keeps the list, and the page no longer claims that work goes on. 8: the open draft is in the address. 9: long titles wrap. 10: the edit address says that you can't edit, or that the agent is not available, where it used to go to the start page. 11: the versions of a private agent answered 403, which gave away that it exists; now 404. 12: the selected catalog tab scrolls into view. 13: names, headings and a main landmark were missing. 14: leaving the agent editor with unsaved changes asks first; a new agent is still kept as a draft in the browser.
 
-**Not fixed.** The text of a selected menu option has a contrast of 3.9 to 1 in both themes, where 4.5 is needed. The colour belongs to the design system and is used in every menu, so changing it is a decision for the whole app.
+**Contrast of selected options.** The text of a selected menu option had a contrast of 3.9 to 1 in light and 3.8 in dark, where 4.5 is needed. At the owner's request, selected options, chosen values, and the ticks and numbers in such rows now use `action-selection-06` in the whole app. That gives 4.9 and 5.3 at rest, and at least 4.5 on hover (computed from the colour tokens). `contrast.test.ts` guards it in both themes. axe found no contrast problem in the category menu, at rest and hovered, or in the chat's model menu. The other menus share the same styles and were not opened. Checkboxes, switches and links in running text keep `action-selection-05`. As link text in dark mode that is 4.1 to 1, still too low.
 
 **Known gaps**
 

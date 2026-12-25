@@ -70,7 +70,7 @@ function SortingPopover<TData extends RowData>({
             title={strings.manualOrdering}
             rightChildren={
               currentSort === null ? (
-                <SvgCheck size={16} className="text-action-selection-05" />
+                <SvgCheck size={16} className="text-action-selection-06" />
               ) : undefined
             }
             onClick={() => {
@@ -94,7 +94,7 @@ function SortingPopover<TData extends RowData>({
                 title={label}
                 rightChildren={
                   isSorted ? (
-                    <SvgCheck size={16} className="text-action-selection-05" />
+                    <SvgCheck size={16} className="text-action-selection-06" />
                   ) : undefined
                 }
                 onClick={() => {
@@ -119,7 +119,7 @@ function SortingPopover<TData extends RowData>({
                 title={strings.ascending}
                 rightChildren={
                   !currentSort.desc ? (
-                    <SvgCheck size={16} className="text-action-selection-05" />
+                    <SvgCheck size={16} className="text-action-selection-06" />
                   ) : undefined
                 }
                 onClick={() => {
@@ -134,7 +134,7 @@ function SortingPopover<TData extends RowData>({
                 title={strings.descending}
                 rightChildren={
                   currentSort.desc ? (
-                    <SvgCheck size={16} className="text-action-selection-05" />
+                    <SvgCheck size={16} className="text-action-selection-06" />
                   ) : undefined
                 }
                 onClick={() => {

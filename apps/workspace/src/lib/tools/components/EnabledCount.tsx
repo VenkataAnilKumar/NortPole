@@ -26,7 +26,7 @@ export default function EnabledCount({
   // be a tag rather than a separate element, because where the number falls
   // in the sentence is the translation's business, not this component's.
   function value(chunks: ReactNode) {
-    return <Text color="action-selection-05">{richNodes(chunks)}</Text>;
+    return <Text color="action-selection-06">{richNodes(chunks)}</Text>;
   }
 
   return (

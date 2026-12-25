@@ -55,7 +55,7 @@ export function KnowledgeSidebar({
         aria-label="knowledge-sidebar-files"
         rightChildren={
           selectedFileIds.length > 0 ? (
-            <Text font="main-ui-action" color="action-selection-05">
+            <Text font="main-ui-action" color="action-selection-06">
               {format.number(selectedFileIds.length)}
             </Text>
           ) : undefined
@@ -79,7 +79,7 @@ export function KnowledgeSidebar({
             aria-label="knowledge-sidebar-document-sets"
             rightChildren={
               selectedDocumentSetIds.length > 0 ? (
-                <Text font="main-ui-action" color="action-selection-05">
+                <Text font="main-ui-action" color="action-selection-06">
                   {format.number(selectedDocumentSetIds.length)}
                 </Text>
               ) : undefined
@@ -113,7 +113,7 @@ export function KnowledgeSidebar({
                 aria-label={`knowledge-sidebar-source-${connectedSource.source}`}
                 rightChildren={
                   selectionCount > 0 ? (
-                    <Text font="main-ui-action" color="action-selection-05">
+                    <Text font="main-ui-action" color="action-selection-06">
                       {format.number(selectionCount)}
                     </Text>
                   ) : undefined

@@ -148,7 +148,7 @@ function SelectedCheckIcon(props: IconProps) {
   return (
     <SvgCheck
       {...props}
-      className={cn(props.className, "text-action-selection-05")}
+      className={cn(props.className, "text-action-selection-06")}
     />
   );
 }

@@ -132,7 +132,7 @@ export function KnowledgeSearchSidebar({
         onClick={() => onSourceFilterClick(null)}
         rightChildren={
           totalCount > 0 ? (
-            <Text font="main-ui-action" color="action-selection-05">
+            <Text font="main-ui-action" color="action-selection-06">
               {format.number(totalCount)}
             </Text>
           ) : undefined
@@ -154,7 +154,7 @@ export function KnowledgeSearchSidebar({
               onClick={() => onSourceFilterClick(cs.source)}
               rightChildren={
                 count > 0 ? (
-                  <Text font="main-ui-action" color="action-selection-05">
+                  <Text font="main-ui-action" color="action-selection-06">
                     {format.number(count)}
                   </Text>
                 ) : undefined

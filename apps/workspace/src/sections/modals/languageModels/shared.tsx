@@ -729,7 +729,7 @@ function ModelRow({
                         as="p"
                         font="secondary-action"
                         wordWrap="whitespace-nowrap"
-                        color="action-selection-05"
+                        color="action-selection-06"
                       >
                         {t("models.row.defaultLabel")}
                       </Text>
