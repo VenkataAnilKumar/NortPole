@@ -30,7 +30,8 @@ def _task(owner, now, *, state, drafted=False, approved=False, claims=None, secs
 
 
 def test_runs_evals_and_trends_are_counted_without_text() -> None:
-    now = datetime.datetime.now(datetime.timezone.utc)
+    # Noon: the tasks started an hour earlier, which just after midnight is another day.
+    now = datetime.datetime.now(datetime.timezone.utc).replace(hour=12)
     claims = [
         {"i": 0, "text": f"secret claim {TAG}", "cites": [1], "status": "supported", "decision": None},
         {"i": 1, "text": f"secret claim two {TAG}", "cites": [], "status": "unsupported", "decision": "remove"},

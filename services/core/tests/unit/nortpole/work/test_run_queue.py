@@ -187,8 +187,8 @@ def test_a_plan_being_drafted_can_only_be_cancelled_by_its_owner() -> None:
             next_state(TaskState.PLANNING, action)
 
 
-def test_a_running_task_can_be_cancelled_but_not_edited_or_started_again() -> None:
-    assert next_state(TaskState.RUNNING, TaskAction.CANCEL) is TaskState.CANCELLED
-    for action in (TaskAction.RUN, TaskAction.REVISE, TaskAction.APPROVE, TaskAction.START):
+def test_a_running_task_can_be_stopped_but_not_edited_ended_or_started_again() -> None:
+    assert next_state(TaskState.RUNNING, TaskAction.RUN_STOP) is TaskState.PLAN_ACCEPTED
+    for action in (TaskAction.CANCEL, TaskAction.RUN, TaskAction.REVISE, TaskAction.APPROVE, TaskAction.START):
         with pytest.raises(Exception, match="cannot"):
             next_state(TaskState.RUNNING, action)

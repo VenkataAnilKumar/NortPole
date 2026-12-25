@@ -83,6 +83,9 @@ const TASK_STATUS: Record<string, string> = {
   superseded: "Replaced",
 };
 
+// The server is at work on these, so the page looks again.
+const WORKING = new Set(["planning", "running", "reworking"]);
+
 const APPROVAL: Record<string, string> = {
   plan_review: "Plan approval needed",
   draft_ready: "Draft approval needed",
@@ -212,7 +215,7 @@ export default function WorkflowRunsPage() {
     errorHandlingFetcher,
     {
       refreshInterval: (feed) => feed?.runs.some((run) =>
-        "outcome" in run ? run.outcome === "queued" || run.outcome === "running" || run.task_state === "running" : run.status === "running",
+        "outcome" in run ? run.outcome === "queued" || run.outcome === "running" || WORKING.has(run.task_state ?? "") : run.status === "running",
       ) ? 4000 : 0,
     },
   );

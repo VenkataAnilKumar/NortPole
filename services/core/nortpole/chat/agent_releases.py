@@ -11,6 +11,7 @@ from nortpole.auth.permissions import has_global_permission
 from nortpole.chat.agent_preview import (
     agent_configuration_fingerprint,
     preview_library_names,
+    require_known_agent,
     require_preview_access,
     require_preview_model,
 )
@@ -106,6 +107,8 @@ def _release_persona(persona_id: int, user: User, db: Session, *, publish: bool 
     if persona_id == DEFAULT_PERSONA_ID or persona is None or persona.deleted or persona.builtin_persona:
         raise NortPoleError(NortPoleErrorCode.NOT_FOUND, "Agent unavailable.")
     permitted = can_delete_persona(user, persona, db) and not user.is_anonymous
+    if not permitted:
+        require_known_agent(persona, user, db)
     if publish and not permitted:
         raise NortPoleError(NortPoleErrorCode.INSUFFICIENT_PERMISSIONS, "Only the agent owner or an agent administrator can publish versions.")
     if not permitted:
@@ -196,6 +199,7 @@ def save_agent_release_draft(
     persona: Persona, draft: AgentPreviewDraft, user: User, db: Session, labels: list[PersonaLabel] | None = None,
 ) -> None:
     """Labels help people find the agent and are not part of a version, so they apply at once. None leaves them alone."""
+    require_known_agent(persona, user, db)
     require_preview_access(persona, user, db)
     if draft.requires_knowledge and not draft.document_set_ids:
         raise NortPoleError(NortPoleErrorCode.INVALID_INPUT, "Select at least one Knowledge library for this pilot.")

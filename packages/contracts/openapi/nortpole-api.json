@@ -712,8 +712,15 @@
       "ClaimDecision": {
         "properties": {
           "decision": {
-            "title": "Decision",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
           },
           "reason": {
             "default": "",
@@ -12113,7 +12120,7 @@
     },
     "/tasks/{task_id}/cancel": {
       "post": {
-        "description": "Cancel a task. A plan or run in progress stops at its next step; a model call already sent may finish, but its\nresult is dropped.",
+        "description": "Cancel a task, or only its run: then the accepted plan stays and can be run again. A plan or run in progress stops at\nits next step; a model call already sent may finish, but its result is dropped.",
         "operationId": "cancel_task",
         "parameters": [
           {
@@ -12338,7 +12345,7 @@
     },
     "/tasks/{task_id}/claims/{claim_index}": {
       "post": {
-        "description": "Keep or remove a claim that has no source, or that the check did not confirm.\nKept ones are labelled in the export; one that cites a source is kept only with a\nwritten reason. Either way the draft's fingerprint changes.",
+        "description": "Keep or remove a claim that has no source, or that the check did not confirm, or take that decision back.\nKept ones are labelled in the export; one that cites a source is kept only with a\nwritten reason. Either way the draft's fingerprint changes.",
         "operationId": "decide_claim",
         "parameters": [
           {

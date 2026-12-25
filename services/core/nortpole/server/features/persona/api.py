@@ -44,6 +44,7 @@ from nortpole.chat.agent_releases import (
 from nortpole.configs.app_configs import DISABLE_VECTOR_DB
 from nortpole.configs.constants import PUBLIC_API_TAGS, FileOrigin, MilestoneRecordType
 from nortpole.db.agent_copies import copyable_agent_ids
+from nortpole.db.agent_knowledge import hide_closed_knowledge
 from nortpole.db.agent_preview import AgentPreviewDraft
 from nortpole.db.agent_releases import active_agent_release, lock_agent_release_state
 from nortpole.db.engine.sql_engine import get_session
@@ -571,7 +572,9 @@ def update_persona(
             snapshot = snapshot.model_copy(update={"pilot": current.pilot, "pack_source": current.pack_source})
         labels = None if draft.label_ids is None else labels_for_agent(db_session, draft.label_ids)
         save_agent_release_draft(persona, snapshot, user, db_session, labels)
-        return FullPersonaSnapshot.from_model(persona)
+        saved = FullPersonaSnapshot.from_model(persona)
+        hide_closed_knowledge([saved], user, db_session, saved=True)
+        return saved
 
     persona_snapshot = create_update_persona(
         persona_id=persona_id,
@@ -983,6 +986,7 @@ def get_persona(
             original = db_session.get_one(Persona, persona.copied_from_id)
             snapshot.copied_from = AgentOrigin(id=original.id, name=original.name, version=persona.copied_from_version)
 
+    hide_closed_knowledge([snapshot], user, db_session)
     snapshot.admin_count = get_active_admin_count(db_session)
     snapshot.ownership_vacant = persona_ownership_is_vacant(persona)
     return snapshot

@@ -211,6 +211,8 @@ def _own(db: Session, task_id: UUID, user: User) -> NortPoleTask:
     return task
 
 
+CHANGED = "This draft changed in the meantime, so nothing was saved. Look at it as it is now, then try again."
+
 _REVIEW_DECISIONS = {
     (TaskState.PLAN_REVIEW, TaskAction.ACCEPT): "Plan accepted",
     (TaskState.PLAN_REVIEW, TaskAction.REVISE): "Plan sent back to edit",
@@ -231,7 +233,7 @@ def _move(db: Session, task_id: UUID, user: User, version: int, action: TaskActi
     except InvalidTransition as e:
         raise NortPoleError(NortPoleErrorCode.CONFLICT, str(e)) from e
     if task.version != version:
-        raise NortPoleError(NortPoleErrorCode.CONFLICT, "This task changed since you opened it. Reload and try again.")
+        raise NortPoleError(NortPoleErrorCode.CONFLICT, CHANGED)
     result = db.execute(
         update(NortPoleTask)
         .where(
@@ -245,7 +247,7 @@ def _move(db: Session, task_id: UUID, user: User, version: int, action: TaskActi
     )
     if result.rowcount != 1:
         db.rollback()
-        raise NortPoleError(NortPoleErrorCode.CONFLICT, "This task changed since you opened it. Reload and try again.")
+        raise NortPoleError(NortPoleErrorCode.CONFLICT, CHANGED)
     decision = _REVIEW_DECISIONS.get((previous_state, action))
     if decision:
         create_notification(
@@ -352,7 +354,7 @@ def edit_draft(
     )
     if result.rowcount != 1:
         db_session.rollback()
-        raise NortPoleError(NortPoleErrorCode.CONFLICT, "This task changed since you opened it. Reload and try again.")
+        raise NortPoleError(NortPoleErrorCode.CONFLICT, CHANGED)
     db_session.commit()
     db_session.expire_all()
     return _view(_own(db_session, task_id, user))
@@ -495,13 +497,13 @@ def cancel_task(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> TaskView:
-    """Cancel a task. A plan or run in progress stops at its next step; a model call already sent may finish, but its
-    result is dropped."""
-    state = _own(db_session, task_id, user).state
-    working = state in (TaskState.PLANNING.value, TaskState.RUNNING.value)
-    task = _move(db_session, task_id, user, body.version, TaskAction.CANCEL,
-                 **({"run_step": None, "run_cancelled_at": func.now()} if working else {}))
-    _audit(user, AuditAction.TASK_CANCEL, task, "Cancelled a task run" if state == TaskState.RUNNING.value else "Cancelled a task")
+    """Cancel a task, or only its run: then the accepted plan stays and can be run again. A plan or run in progress stops at
+    its next step; a model call already sent may finish, but its result is dropped."""
+    state = TaskState(_own(db_session, task_id, user).state)
+    running = state is TaskState.RUNNING
+    task = _move(db_session, task_id, user, body.version, TaskAction.RUN_STOP if running else TaskAction.CANCEL,
+                 **({"run_step": None, "run_cancelled_at": func.now()} if running or state is TaskState.PLANNING else {}))
+    _audit(user, AuditAction.TASK_CANCEL, task, "Cancelled a task run" if running else "Cancelled a task")
     return _view(task)
 
 
@@ -615,7 +617,8 @@ MAX_REASON = 300
 
 class ClaimDecision(BaseModel):
     version: int
-    decision: str
+    # None takes an earlier decision back.
+    decision: str | None
     # Why a sentence stays although the check did not confirm it. Shown in the export.
     reason: str = ""
 
@@ -629,8 +632,8 @@ class ClaimDecision(BaseModel):
 
     @field_validator("decision")
     @classmethod
-    def _d(cls, v: str) -> str:
-        if v not in (KEEP, REMOVE):
+    def _d(cls, v: str | None) -> str | None:
+        if v not in (KEEP, REMOVE, None):
             raise ValueError("Choose keep or remove.")
         return v
 
@@ -641,7 +644,7 @@ def decide_claim(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> TaskView:
-    """Keep or remove a claim that has no source, or that the check did not confirm.
+    """Keep or remove a claim that has no source, or that the check did not confirm, or take that decision back.
     Kept ones are labelled in the export; one that cites a source is kept only with a
     written reason. Either way the draft's fingerprint changes."""
     task = _own(db_session, task_id, user)
@@ -675,7 +678,7 @@ def decide_claim(
     )
     if result.rowcount != 1:
         db_session.rollback()
-        raise NortPoleError(NortPoleErrorCode.CONFLICT, "This task changed since you opened it. Reload and try again.")
+        raise NortPoleError(NortPoleErrorCode.CONFLICT, CHANGED)
     db_session.commit()
     db_session.expire_all()
     return _view(_own(db_session, task_id, user))
@@ -864,7 +867,7 @@ def _save_version(db_session: Session, task_id: UUID, user: User, version: int, 
     )
     if result.rowcount != 1:
         db_session.rollback()
-        raise NortPoleError(NortPoleErrorCode.CONFLICT, "This task changed since you opened it. Reload and try again.")
+        raise NortPoleError(NortPoleErrorCode.CONFLICT, CHANGED)
     db_session.commit()
     db_session.expire_all()
     return _view(_own(db_session, task_id, user))

@@ -93,6 +93,10 @@ export function AgentCard({ agent, facts, usageDays, onView, viewing = false }: 
   }, [pinned, setPinned, agent, appPosition]);
 
   const category = agentCategory(agent);
+  // Lists leave out the address of an owner this person may not see.
+  const maker = agent.owner
+    ? agent.owner.email?.split("@")[0] || t("card.by.colleague")
+    : (agent.owner_group?.name ?? "NortPole");
 
   const pinButton = (
     <PinnedContext.Provider value={pinned}>
@@ -142,7 +146,7 @@ export function AgentCard({ agent, facts, usageDays, onView, viewing = false }: 
               <div className="px-2">
                 <Section flexDirection="row" justifyContent="between" height="fit" gap={1}>
                   <Text as="p" font="secondary-body" color="text-03" maxLines={1}>
-                    {`${t("card.by.label")} ${agent.owner?.email?.split("@")[0] || "NortPole"}`}
+                    {`${t("card.by.label")} ${maker}`}
                   </Text>
                   <Section flexDirection="row" width="fit" height="fit" gap={0}>
                     {can(agent, "edit") && (

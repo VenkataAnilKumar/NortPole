@@ -38,12 +38,15 @@ export function RepairBar({
   count,
   max,
   busy,
+  again,
   onSend,
   onCancel,
 }: {
   count: number;
   max: number;
   busy: boolean;
+  /** The text changed while sentences were being chosen. */
+  again: boolean;
   onSend: (note: string) => void;
   onCancel: () => void;
 }) {
@@ -62,6 +65,7 @@ export function RepairBar({
           onChange={(e) => setNote(e.target.value)}
         />
       </label>
+      {again && count === 0 && <p role="alert" className="mt-2 text-xs text-status-text-warning-05">{t("repairChooseAgain")}</p>}
       {count > max && <p role="alert" className="mt-2 text-xs text-status-text-warning-05">{t("repairTooMany", { max })}</p>}
       <ResponsiveLayout display="flex" className="mt-3 flex-wrap gap-2">
         <ActionButton type="button" className={button} disabled={busy || count === 0 || count > max} onClick={() => onSend(note)}>

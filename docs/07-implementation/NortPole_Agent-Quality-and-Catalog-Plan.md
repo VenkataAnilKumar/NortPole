@@ -135,7 +135,7 @@ Read from the code on 2026-12-22, `main` at `da893e3`.
 - **Writes.** Every write names the task version, as today. Starting, cancelling and recovering a run raise the version, so a late result matches no row and is dropped. The heartbeat does not raise it.
 - **Requirements checked twice.** Pack trust, evaluation, route and the owner's account are checked at the click and again when the job starts.
 - **Recovery.** The heartbeat is renewed every 15 seconds on a timer, also while a model call waits, so a slow model is not mistaken for a dead run. Every API process marks a run failed when its heartbeat is older than 3 minutes. A server that stops in the normal way marks its own runs failed at once.
-- **States.** `PLANNING → CANCELLED` and `RUNNING → CANCELLED` are allowed. The schedule code treats a cancelled task as a refused plan and pauses after three; `run_cancelled_at` tells it that no plan was turned down.
+- **States.** `PLANNING → CANCELLED` is allowed. Stopping a run goes `RUNNING → PLAN_ACCEPTED`, so the accepted plan can be run again (until 2026-12-25 it ended the draft). The schedule code treats a cancelled task as a refused plan and pauses after three; `run_cancelled_at` tells it that no plan was turned down.
 - **Evaluation.** The result is recorded only if the default model is still the one the evaluation started on, and the administrator who asked still has the permission.
 - **API.** `POST /tasks/{id}/start` returns the task in `planning`, and `POST /tasks/{id}/run` returns it in `running`. The page polls the existing `GET /tasks/{id}`.
 - **Risk.** Callers that expect a finished draft in the response break. Find them all in the design review.
@@ -635,7 +635,7 @@ Tick a phase only when its review has passed and its fixes are done.
 | 7 Company marketplace | [ ] | [ ] | [ ] | [ ] | [ ] |
 | 8 Agent teams | [ ] | [ ] | [ ] | [ ] | [ ] |
 
-Steps 0 to 2 (2026-12-23) and steps 3 to 6 (2026-12-24) are built ([REVIEW](../REVIEW.md)), and neither the accuracy of step 1 nor the quality of the sentences step 2 writes has been measured. A separate session reviewed the code of steps 0 to 6 on 2026-12-24: two Major and six Minor findings, all fixed the same day ([REVIEW](../REVIEW.md), "Independent review of steps 0 to 6"). The reviewer confirmed them, with three more Minor findings that are fixed but not looked at again. Nothing is ticked yet: the reviewer did not check the pages in a browser or measure accuracy.
+Steps 0 to 2 (2026-12-23) and steps 3 to 6 (2026-12-24) are built ([REVIEW](../REVIEW.md)), and neither the accuracy of step 1 nor the quality of the sentences step 2 writes has been measured. A separate session reviewed the code of steps 0 to 6 on 2026-12-24: two Major and six Minor findings, all fixed the same day ([REVIEW](../REVIEW.md), "Independent review of steps 0 to 6"). The reviewer confirmed them, with three more Minor findings that are fixed but not looked at again. Another session reviewed the pages in a browser: 2 Blocker, 6 Major and 14 Minor findings, fixed on 2026-12-25 except one about contrast ("Browser review of steps 0 to 6"). Nothing is ticked yet: the reviewer has not looked at these fixes, and accuracy is not measured.
 
 ## 15. Decisions for the owner
 

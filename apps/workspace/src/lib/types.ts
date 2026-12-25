@@ -481,6 +481,8 @@ export interface DocumentSetSummary {
   // per-action affordance map for the requesting user (mirrors the write-side gate)
   permissions: PermissionsOf<"DocumentSet">;
   federated_connector_summaries: FederatedConnectorSummary[];
+  /** This person can't open it: all else but the id is empty. */
+  hidden?: boolean;
 }
 
 export interface Tag {

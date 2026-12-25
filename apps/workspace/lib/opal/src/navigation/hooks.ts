@@ -299,6 +299,11 @@ export class Navigation {
   }
 }
 
+/** Whether this page was opened from another page of the app, not by loading it or going back to it. */
+export function wasOpenedInApp(): boolean {
+  return depthStamp !== null && depthStamp.href === window.location.href;
+}
+
 export function useNavigation(): Navigation {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();

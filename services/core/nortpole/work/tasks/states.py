@@ -32,6 +32,7 @@ class TaskAction(str, Enum):
     CHECK_DONE = "check_done"  # also when the check failed: what is missing shows as not checked
     CHECK_STOP = "check_stop"
     RUN_FAILED = "run_failed"
+    RUN_STOP = "run_stop"  # the owner cancels a run: the accepted plan stays
     APPROVE = "approve"
     SUPERSEDE = "supersede"
 
@@ -56,7 +57,7 @@ ALLOWED: dict[tuple[TaskState, TaskAction], TaskState] = {
     (TaskState.REWORKING, TaskAction.CHECK_STOP): TaskState.DRAFT_READY,
     (TaskState.DRAFT_READY, TaskAction.CHECK): TaskState.REWORKING,
     (TaskState.RUNNING, TaskAction.RUN_FAILED): TaskState.RUN_FAILED,
-    (TaskState.RUNNING, TaskAction.CANCEL): TaskState.CANCELLED,
+    (TaskState.RUNNING, TaskAction.RUN_STOP): TaskState.PLAN_ACCEPTED,
     (TaskState.RUN_FAILED, TaskAction.RUN): TaskState.RUNNING,
     (TaskState.RUN_FAILED, TaskAction.CANCEL): TaskState.CANCELLED,
     (TaskState.DRAFT_READY, TaskAction.CANCEL): TaskState.CANCELLED,

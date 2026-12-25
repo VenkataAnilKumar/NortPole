@@ -12,6 +12,8 @@ export interface AgentHierarchyNode {
   link: string | null;
   source: ValidSources;
   node_type: string;
+  /** This person can't open it: it has no name. */
+  hidden?: boolean;
 }
 
 export interface AgentAttachedDocument {
@@ -22,6 +24,8 @@ export interface AgentAttachedDocument {
   last_modified: string | null;
   last_synced: string | null;
   source: ValidSources | null;
+  /** This person can't open it: it has no title. */
+  hidden?: boolean;
 }
 
 export interface AgentStarterMessage {

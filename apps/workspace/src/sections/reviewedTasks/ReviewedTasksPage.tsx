@@ -4,15 +4,22 @@ import { ResponsiveLayout } from "@opal/layouts";
 import { ActionButton, NativeInput, NativeTextArea } from "@opal/components";
 import { NavLink } from "@opal/navigation";
 import { useTranslations as useWorkspaceTranslations } from "next-intl";
-import { useState } from "react";
-import { useSearchParams } from "@opal/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigation, useSearchParams } from "@opal/navigation";
+import type { Route } from "next";
 import useSWR, { mutate as mutateCache } from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
+import useKeepFocus from "@/hooks/useKeepFocus";
+import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import { invalidateNotificationCaches } from "@/lib/notifications/api";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { CheckFooter, ClaimCheck, type ClaimResult, type DraftCheck, isFlagged, LeftOutSources, SourceWarnings } from "@/sections/reviewedTasks/ClaimCheck";
 import { Changes, type DraftVersion, RepairBar, RepairResult, VERSION_BY } from "@/sections/reviewedTasks/DraftRepair";
 import TaskActions from "@/sections/reviewedTasks/TaskActions";
+import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
+import { ConfirmationModalLayout } from "@opal/layouts";
+import { Button } from "@opal/components";
+import { SvgAlertTriangle } from "@opal/icons";
 
 const URL = "/api/tasks";
 
@@ -86,7 +93,8 @@ type TaskRequest =
   | { title: string; request: string; desired_output: string; version?: number }
   | { version: number; claims: number[]; note: string }
   | { version: number; draft_version: number }
-  | { version: number; note?: string; draft_hash?: string | null; decision?: "keep" | "remove"; reason?: string };
+  | { version: number; text: string }
+  | { version: number; note?: string; draft_hash?: string | null; decision?: "keep" | "remove" | null; reason?: string };
 
 async function call(path: string, method: string, body: TaskRequest): Promise<Task> {
   const res = await fetch(path, {
@@ -106,14 +114,30 @@ async function call(path: string, method: string, body: TaskRequest): Promise<Ta
   return res.json();
 }
 
+/** Tells the page whether leaving would lose something the person typed. */
+function useDirty(dirty: boolean, onDirty: (dirty: boolean) => void) {
+  useEffect(() => {
+    onDirty(dirty);
+    return () => onDirty(false);
+  }, [dirty, onDirty]);
+}
+
+function ChangedNotice({ children }: { children: string }) {
+  return <p role="alert" className="rounded-xl border border-status-warning-02 px-3 py-2 text-sm text-text-05" data-testid="changed-notice">{children}</p>;
+}
+
 function DraftForm({
   task,
   onSaved,
   onCancel,
+  onDirty,
+  onRefused,
 }: {
   task: Task | null;
   onSaved: (t: Task) => void;
   onCancel?: () => void;
+  onDirty: (dirty: boolean) => void;
+  onRefused?: () => Promise<void>;
 }) {
   const workspaceText = useWorkspaceTranslations("workspaceUi");
   const [title, setTitle] = useState(task?.title ?? "");
@@ -121,6 +145,13 @@ function DraftForm({
   const [output, setOutput] = useState(task?.desired_output ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // What the person started from. The task can change under the form, in another tab for example.
+  const [start] = useState(task);
+  const changed = task !== null && task.version !== start?.version;
+  const closed = task !== null && task.state !== "draft";
+  useDirty(title !== (start?.title ?? "") || request !== (start?.request ?? "") || output !== (start?.desired_output ?? ""), onDirty);
+  const first = useRef<HTMLInputElement>(null);
+  useEffect(() => first.current?.focus(), []);
 
   const save = async () => {
     setBusy(true);
@@ -130,6 +161,7 @@ function DraftForm({
       onSaved(task ? await call(`${URL}/${task.id}`, "PATCH", { ...body, version: task.version }) : await call(URL, "POST", body));
     } catch (e) {
       setError(e instanceof Error ? e.message : "The draft could not be saved.");
+      await onRefused?.();
     } finally {
       setBusy(false);
     }
@@ -137,16 +169,17 @@ function DraftForm({
 
   return (
     <ResponsiveLayout display="flex" className="flex-col gap-3">
-      <label className="flex flex-col gap-1 text-sm font-medium text-text-05">{workspaceText("title")}<NativeInput className={`${input} min-h-11`} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+      <label className="flex flex-col gap-1 text-sm font-medium text-text-05">{workspaceText("title")}<NativeInput ref={first} className={`${input} min-h-11`} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
       </label>
       <label className="flex flex-col gap-1 text-sm font-medium text-text-05">{workspaceText("whatShouldThisDraftDo")}<NativeTextArea className={input} rows={4} value={request} maxLength={8000} onChange={(e) => setRequest(e.target.value)} />
       </label>
       <label className="flex flex-col gap-1 text-sm font-medium text-text-05">{workspaceText("desiredOutput")}{" "}<span className="font-normal text-text-03">(optional)</span>
         <NativeInput className={`${input} min-h-11`} value={output} maxLength={8000} onChange={(e) => setOutput(e.target.value)} />
       </label>
-      {error && <p role="alert" className="text-sm text-status-text-error-05">{error}</p>}
+      {changed && <ChangedNotice>{workspaceText(closed ? "draftRequestClosed" : "draftRequestChanged")}</ChangedNotice>}
+      {error && !changed && <p role="alert" className="text-sm text-status-text-error-05">{error}</p>}
       <ResponsiveLayout display="flex" className="flex-wrap gap-2">
-        <ActionButton type="button" className={primary} disabled={busy || !title.trim() || !request.trim()} onClick={save}>
+        <ActionButton type="button" className={primary} disabled={busy || closed || !title.trim() || !request.trim()} onClick={save}>
           {busy ? "Saving…" : "Save draft"}
         </ActionButton>
         {onCancel && (
@@ -158,7 +191,64 @@ function DraftForm({
   );
 }
 
-function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<void> }) {
+/** The draft as text. What the person typed stays when the draft changes elsewhere, and they decide what to do with it. */
+function DraftEditor({
+  task,
+  busy,
+  onSave,
+  onCancel,
+  onDirty,
+}: {
+  task: Task;
+  busy: string | null;
+  onSave: (text: string) => void;
+  onCancel: () => void;
+  onDirty: (dirty: boolean) => void;
+}) {
+  const workspaceText = useWorkspaceTranslations("workspaceUi");
+  const [start] = useState({ version: task.version, text: task.draft_text ?? "" });
+  const [text, setText] = useState(start.text);
+  useDirty(text !== start.text, onDirty);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => field.current?.focus(), []);
+  const notice =
+    task.state === "reworking" ? "draftTextWaits" : task.state !== "draft_ready" ? "draftTextClosed" : task.version !== start.version ? "draftTextChanged" : null;
+  return (
+    <ResponsiveLayout display="flex" className="flex-col gap-2">
+      <label className="flex flex-col gap-1 text-sm font-medium text-text-05">{workspaceText("editTheDraftCiteOnlyTheNumberedSourcesBelow")}<NativeTextArea
+          ref={field}
+          className={input}
+          rows={6}
+          maxLength={20000}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+      </label>
+      {notice && <ChangedNotice>{workspaceText(notice)}</ChangedNotice>}
+      <ResponsiveLayout display="flex" className="flex-wrap gap-2">
+        <ActionButton type="button" className={primary} disabled={!!busy || !text.trim() || task.state !== "draft_ready"} onClick={() => onSave(text)}>
+          {busy === "save-draft" ? "Saving…" : "Save as a new version"}
+        </ActionButton>
+        <ActionButton type="button" className={secondary} disabled={!!busy} onClick={onCancel}>{workspaceText("cancel")}</ActionButton>
+      </ResponsiveLayout>
+    </ResponsiveLayout>
+  );
+}
+
+function TaskDetail({
+  task,
+  onChange,
+  onDirty,
+  offline,
+  onBack,
+}: {
+  task: Task;
+  onChange: () => Promise<void>;
+  onDirty: (dirty: boolean) => void;
+  /** The last try to read this task failed, so what is shown may be old. */
+  offline: boolean;
+  onBack: () => void;
+}) {
   const workspaceText = useWorkspaceTranslations("workspaceUi");
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState("");
@@ -166,10 +256,26 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
   const [error, setError] = useState<string | null>(null);
 
   const [editingDraft, setEditingDraft] = useState(false);
-  // The sentences to send back, while the owner is choosing them. This panel is made anew for each version of a task, so
-  // the numbers can never belong to another version of the draft.
-  const [choosing, setChoosing] = useState<Set<number> | null>(null);
-  const [draftText, setDraftText] = useState(task.draft_text ?? "");
+  const [cancelling, setCancelling] = useState(false);
+  // The sentences to send back, while the owner is choosing them. The numbers belong to one version of the text: when it
+  // changes, the owner chooses again and keeps the note.
+  const [choice, setChoice] = useState<{ of: number | null; claims: number[]; again?: boolean } | null>(null);
+  if (choice && task.state === "draft_ready" && choice.of !== task.draft_version) {
+    setChoice({ of: task.draft_version, claims: [], again: true });
+  }
+  const choosing = choice && task.state === "draft_ready" && !task.withheld
+    ? new Set(choice.claims.filter((i) => task.draft_claims?.some((c) => c.i === i && c.decision !== "remove")))
+    : null;
+  const article = useRef<HTMLElement>(null);
+  useKeepFocus(article, !!busy);
+  const startChoosing = () => {
+    const open = (task.draft_claims ?? []).filter((c) => c.decision === null && (c.status === "unsupported" || isFlagged(c.check)));
+    setChoice({ of: task.draft_version, claims: open.slice(0, MAX_REPAIR).map((c) => c.i) });
+  };
+  const isChoosing = choosing !== null;
+  useEffect(() => {
+    if (isChoosing) article.current?.querySelector<HTMLElement>("[data-testid='task-claims'] input[type='checkbox']")?.focus();
+  }, [isChoosing]);
   const latestBy = task.draft_versions?.[task.draft_versions.length - 1]?.by ?? "model";
   const openClaims = (task.draft_claims ?? []).filter((c) => c.status === "unsupported" && c.decision === null).length;
   // A pack can require the check, and then a sentence nobody could check needs a decision too.
@@ -201,30 +307,51 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
     }
   };
 
-  const act = async (name: string, path: string, body: TaskRequest) => {
+  /** Whether it was saved. When it was not, the page shows why, and the task as it is now. */
+  const act = async (name: string, path: string, body: TaskRequest, method = "POST"): Promise<boolean> => {
     setBusy(name);
     setError(null);
     try {
-      await call(`${URL}/${task.id}${path}`, "POST", body);
+      const saved = await call(`${URL}/${task.id}${path}`, method, body);
+      // What was asked for is done, so its words don't belong to the next step.
+      if (saved.state !== task.state) setNote("");
       await onChange();
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "The change could not be saved.");
       await onChange();
+      return false;
     } finally {
       setBusy(null);
     }
   };
 
   const restore = async (v: number) => {
-    setChoosing(null);
     await act("restore", "/draft/restore", { version: task.version, draft_version: v });
   };
 
+  const rewriting = task.state === "reworking" && (task.run_step === "repairing" || task.draft_check?.repair?.status === "waiting");
+  const showsDraft = !!task.draft_text && (task.state === "reworking" || task.state === "draft_ready" || task.state === "approved");
+  const home = showsDraft ? "draft" : task.state === "plan_review" ? "plan" : "title";
+  const homeProps = (name: typeof home) => ({ tabIndex: -1, "data-focus-home": home === name ? "" : undefined });
+  const editor = editingDraft && !task.withheld && (
+    <DraftEditor
+      task={task}
+      busy={busy}
+      onSave={async (text) => {
+        if (await act("save-draft", "/draft", { version: task.version, text }, "PUT")) setEditingDraft(false);
+      }}
+      onCancel={() => setEditingDraft(false)}
+      onDirty={onDirty}
+    />
+  );
+
   return (
-    <article className={card} data-testid="task-detail" aria-labelledby="task-title">
+    <article ref={article} className={`${card} wrap-anywhere`} data-testid="task-detail" aria-labelledby="task-title">
+      <ActionButton type="button" className="mb-3 min-h-11 text-sm font-semibold text-text-05 underline md:hidden" onClick={onBack}>{workspaceText("backToYourDrafts")}</ActionButton>
       <ResponsiveLayout display="flex" className="mb-3 flex-wrap items-start justify-between gap-3">
-        <h2 id="task-title" className="min-w-0 text-lg font-semibold text-text-05">{task.title}</h2>
-        <span data-testid="task-state" className="rounded-full border border-border-01 px-2.5 py-0.5 text-xs font-medium text-text-03">
+        <h2 id="task-title" {...homeProps("title")} className="min-w-0 text-lg font-semibold text-text-05">{task.title}</h2>
+        <span role="status" data-testid="task-state" className="shrink-0 rounded-full border border-border-01 px-2.5 py-0.5 text-xs font-medium text-text-03">
           {STATE_LABEL[task.state]}
         </span>
       </ResponsiveLayout>
@@ -237,6 +364,8 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
             await onChange();
           }}
           onCancel={() => setEditing(false)}
+          onDirty={onDirty}
+          onRefused={onChange}
         />
       ) : (
         <>
@@ -251,7 +380,7 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
 
       {task.plan && task.state !== "draft" && (
         <section className="mt-4" aria-labelledby="plan-h">
-          <h3 id="plan-h" className="mb-2 text-sm font-semibold text-text-05">{workspaceText("proposedPlan")}{task.plan_route && (
+          <h3 id="plan-h" {...homeProps("plan")} className="mb-2 text-sm font-semibold text-text-05">{workspaceText("proposedPlan")}{task.plan_route && (
               <span className="ml-2 font-normal text-text-03">{workspaceText("draftedOnThe")}{" "}{ROUTE_LABEL[task.plan_route] ?? task.plan_route} route</span>
             )}
           </h3>
@@ -271,14 +400,15 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
         </p>
       )}
       {isWorking(task.state) && (
-        <div role="status" className="mt-4 rounded-xl bg-background-neutral-01 px-3 py-2" data-testid="run-progress">
+        <div role="status" tabIndex={-1} data-focus-first="" className="mt-4 rounded-xl bg-background-neutral-01 px-3 py-2" data-testid="run-progress">
           <p className="text-sm font-semibold text-text-05">{workspaceText(STEP_TEXT[task.run_step ?? ""] ?? "runWaitingToStart")}</p>
-          <p className="text-sm text-text-03">{workspaceText(LEAVE_TEXT[task.state as keyof typeof LEAVE_TEXT])}</p>
+          <p className="text-sm text-text-03">{workspaceText(offline ? "draftOffline" : rewriting ? "repairContinuesIfYouLeave" : LEAVE_TEXT[task.state as keyof typeof LEAVE_TEXT])}</p>
         </div>
       )}
-      {task.draft_text && (task.state === "reworking" || task.state === "draft_ready" || task.state === "approved") && (
+      {!showsDraft && editor && <div className="mt-4">{editor}</div>}
+      {showsDraft && (
         <section className="mt-5 border-t border-border-01 pt-4" aria-labelledby="draft-h" data-testid="task-draft">
-          <h3 id="draft-h" className="mb-2 text-sm font-semibold text-text-05">{workspaceText("draft")}<span className="ml-2 font-normal text-text-03" data-testid="draft-version">
+          <h3 id="draft-h" data-focus-place="draft" {...homeProps("draft")} className="mb-2 text-sm font-semibold text-text-05">{workspaceText("draft")}<span className="ml-2 font-normal text-text-03" data-testid="draft-version">
               version {task.draft_version ?? 1}
               {latestBy && latestBy !== "model"
                 ? ` · ${workspaceText(VERSION_BY[latestBy], { version: task.draft_versions?.at(-1)?.restored ?? 0 })}`
@@ -298,45 +428,7 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
           )}
           {!editingDraft && <SourceWarnings check={task.draft_check} claims={task.draft_claims} />}
           {editingDraft ? (
-            <ResponsiveLayout display="flex" className="flex-col gap-2">
-              <label className="flex flex-col gap-1 text-sm font-medium text-text-05">{workspaceText("editTheDraftCiteOnlyTheNumberedSourcesBelow")}<NativeTextArea
-                  className={input}
-                  rows={6}
-                  maxLength={20000}
-                  value={draftText}
-                  onChange={(e) => setDraftText(e.target.value)}
-                />
-              </label>
-              <ResponsiveLayout display="flex" className="flex-wrap gap-2">
-                <ActionButton
-                  type="button"
-                  className={primary}
-                  disabled={!!busy || !draftText.trim()}
-                  onClick={async () => {
-                    setBusy("save-draft");
-                    setError(null);
-                    try {
-                      const res = await fetch(`${URL}/${task.id}/draft`, {
-                        method: "PUT",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ version: task.version, text: draftText }),
-                      });
-                      const data = await res.json().catch(() => null);
-                      if (!res.ok) throw new Error(typeof data?.detail === "string" ? data.detail : `Save failed (HTTP ${res.status}).`);
-                      setEditingDraft(false);
-                      await onChange();
-                    } catch (e) {
-                      setError(e instanceof Error ? e.message : "Save failed.");
-                    } finally {
-                      setBusy(null);
-                    }
-                  }}
-                >
-                  {busy === "save-draft" ? "Saving…" : "Save as a new version"}
-                </ActionButton>
-                <ActionButton type="button" className={secondary} disabled={!!busy} onClick={() => setEditingDraft(false)}>{workspaceText("cancel")}</ActionButton>
-              </ResponsiveLayout>
-            </ResponsiveLayout>
+            editor
           ) : task.draft_claims && task.draft_claims.length > 0 ? (
             <ul className="flex flex-col gap-2" data-testid="task-claims">
               {task.draft_claims.map((c) => {
@@ -352,7 +444,10 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
                 const needsDecision = !choosing && c.status === "unsupported" && c.decision === null && task.state === "draft_ready";
                 return (
                   <li
-                    key={c.i}
+                    // A sentence of another version is another sentence, with a reason of its own.
+                    key={`${task.draft_version}-${c.i}`}
+                    tabIndex={-1}
+                    data-focus-place={`sentence-${c.i}`}
                     className={`rounded-xl border px-3 py-2 text-sm ${c.status === "unsupported" || (isFlagged(c.check) && c.decision === null) ? "border-status-warning-02" : "border-border-01"}`}
                   >
                     {choosing && !removed && c.status !== "notice" ? (
@@ -365,7 +460,7 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
                           onChange={() => {
                             const next = new Set(choosing);
                             if (!next.delete(c.i)) next.add(c.i);
-                            setChoosing(next);
+                            setChoice({ of: task.draft_version, claims: [...next] });
                           }}
                         />
                         <span className="min-w-0 break-words">{marker ? `${marker} ${c.text}` : c.text}</span>
@@ -379,6 +474,14 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
                       busy={!!busy}
                       onDecide={(decision, reason) => act(`${decision}-${c.i}`, `/claims/${c.i}`, { version: task.version, decision, reason })}
                     />
+                    {!choosing && task.state === "draft_ready" && c.decision !== null && (c.status === "unsupported" || c.check?.result !== "supported") && (
+                      <ActionButton
+                        type="button"
+                        className="ml-2 mt-1 min-h-9 rounded-lg border border-border-02 px-3 text-xs font-semibold text-text-05 disabled:opacity-50"
+                        disabled={!!busy}
+                        onClick={() => act(`undo-${c.i}`, `/claims/${c.i}`, { version: task.version, decision: null })}
+                      >{workspaceText("claimDecideAgain")}</ActionButton>
+                    )}
                     {!c.check && <span className="ml-2 text-xs text-text-03">
                       {c.status === "notice"
                         ? "notice"
@@ -416,10 +519,10 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
               count={choosing.size}
               max={MAX_REPAIR}
               busy={!!busy}
-              onCancel={() => setChoosing(null)}
+              again={!!choice?.again}
+              onCancel={() => setChoice(null)}
               onSend={async (note) => {
-                await act("repair", "/repair", { version: task.version, claims: [...choosing], note });
-                setChoosing(null);
+                if (await act("repair", "/repair", { version: task.version, claims: [...choosing], note })) setChoice(null);
               }}
             />
           )}
@@ -473,7 +576,7 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
               type="button"
               className={`${secondary} mr-2 mt-3`}
               disabled={!!busy}
-              onClick={() => setChoosing(new Set((task.draft_claims ?? []).filter((c) => c.decision === null && (c.status === "unsupported" || isFlagged(c.check))).slice(0, MAX_REPAIR).map((c) => c.i)))}
+              onClick={startChoosing}
             >{workspaceText("repairStart")}</ActionButton>
           )}
           {task.state === "draft_ready" && !editingDraft && !choosing && !task.withheld && (
@@ -481,10 +584,7 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
               type="button"
               className={`${secondary} mt-3`}
               disabled={!!busy}
-              onClick={() => {
-                setDraftText(task.draft_text ?? "");
-                setEditingDraft(true);
-              }}
+              onClick={() => setEditingDraft(true)}
             >{workspaceText("editDraft")}</ActionButton>
           )}
           {task.draft_versions && task.draft_versions.length > 1 && (
@@ -524,7 +624,7 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
       )}
       {error && <p role="alert" className="mt-3 text-sm text-status-text-error-05">{error}</p>}
 
-      {!editing && !choosing && (
+      {!editing && !editor && !choosing && (
         <ResponsiveLayout display="flex" className="mt-4 flex-wrap gap-2">
           {task.state === "draft" && (
             <>
@@ -590,12 +690,32 @@ function TaskDetail({ task, onChange }: { task: Task; onChange: () => Promise<vo
             <ActionButton type="button" className={secondary} disabled={!!busy} onClick={() => act("cancel", "/cancel", { version: task.version })}>{workspaceText("cancelRun")}</ActionButton>
           )}
           {task.state === "reworking" && (
-            <ActionButton type="button" className={secondary} disabled={!!busy} onClick={() => act("stop-check", "/check/stop", { version: task.version })}>{workspaceText("checkStop")}</ActionButton>
+            <ActionButton type="button" className={secondary} disabled={!!busy} onClick={() => act("stop-check", "/check/stop", { version: task.version })}>{workspaceText(rewriting ? "repairStop" : "checkStop")}</ActionButton>
           )}
           {(task.state === "draft" || task.state === "planning" || task.state === "plan_review" || task.state === "plan_failed" || task.state === "plan_accepted" || task.state === "run_failed" || task.state === "draft_ready") && (
-            <ActionButton type="button" className={`${secondary} ml-auto`} disabled={!!busy} onClick={() => act("cancel", "/cancel", { version: task.version })}>{workspaceText("cancelDraft")}</ActionButton>
+            <ActionButton type="button" className={`${secondary} ml-auto`} disabled={!!busy} onClick={() => setCancelling(true)}>{workspaceText("cancelDraft")}</ActionButton>
           )}
         </ResponsiveLayout>
+      )}
+      {cancelling && (
+        <ConfirmationModalLayout
+          icon={SvgAlertTriangle}
+          title={workspaceText("cancelDraftTitle")}
+          onClose={() => setCancelling(false)}
+          submit={
+            <Button
+              variant="danger"
+              onClick={() => {
+                setCancelling(false);
+                void act("cancel", "/cancel", { version: task.version });
+              }}
+            >
+              {workspaceText("cancelDraft")}
+            </Button>
+          }
+        >
+          {workspaceText("cancelDraftBody")}
+        </ConfirmationModalLayout>
       )}
       {task.state === "approved" && !task.withheld && <TaskActions taskId={task.id} />}
       {task.state === "plan_accepted" && (
@@ -615,8 +735,16 @@ export default function ReviewedTasksPage() {
   const { data, error, isLoading, mutate } = useSWR<Task[]>(URL, errorHandlingFetcher, {
     refreshInterval: (rows) => (rows?.some((t) => isWorking(t.state)) ? LIST_POLL_MS : 0),
   });
-  const params = useSearchParams();
-  const [selected, setSelected] = useState<string | null>(params.get("task"));
+  // In the address, so that a reload or a link opens the same draft.
+  const selected = useSearchParams().get("task");
+  const navigation = useNavigation();
+  const setSelected = (id: string) =>
+    // SAFETY: a route of the app with a query, which the route types do not describe.
+    navigation.go(`/app/workflows/drafts?task=${encodeURIComponent(id)}` as Route, { replace: true, shallow: true, scroll: false });
+  // A click on a draft moves the keyboard, and a phone's screen, to it: there it is below the whole list.
+  const goTo = useRef<string | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+  useKeepFocus(top);
   const [creating, setCreating] = useState(false);
   const tasks = data ?? [];
   const listedTask = tasks.find((t) => t.id === selected);
@@ -635,7 +763,7 @@ export default function ReviewedTasksPage() {
   };
 
   // Follow the open task while it runs, then reload everything that shows its result.
-  const { data: followed } = useSWR<Task>(
+  const { data: followed, error: followError } = useSWR<Task>(
     isWorking(opened?.state) && opened ? `${URL}/${encodeURIComponent(opened.id)}` : null,
     errorHandlingFetcher,
     {
@@ -647,15 +775,40 @@ export default function ReviewedTasksPage() {
   );
   const current = opened && followed && followed.id === opened.id && followed.version >= opened.version ? followed : opened;
 
+  const [typedNew, setTypedNew] = useState(false);
+  const [typedHere, setTypedHere] = useState(false);
+  const guard = useUnsavedChangesGuard({ isDirty: typedNew || typedHere });
+  const focusDetail = useCallback((id: string | undefined) => {
+    if (!id || goTo.current !== id) return;
+    goTo.current = null;
+    const title = document.getElementById("task-title");
+    title?.focus();
+    // On a phone, the focus alone can leave the draft at the bottom of the screen.
+    if (!window.matchMedia("(min-width: 768px)").matches) title?.scrollIntoView?.({ block: "start" });
+  }, []);
+  const open = (id: string) => {
+    const go = () => {
+      goTo.current = id;
+      setSelected(id);
+      focusDetail(current?.id);
+    };
+    // Only what is typed in the open draft goes away with it.
+    if (typedHere && id !== selected) guard.requestLeave(go);
+    else go();
+  };
+  // After every render: the draft may be open already, or still on its way.
+  useEffect(() => focusDetail(current?.id));
+
   return (
-    <ResponsiveLayout display="flex" className="mx-auto w-full max-w-5xl flex-col gap-6 p-4 sm:p-8" data-testid="reviewed-tasks-page">
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-8" data-testid="reviewed-tasks-page">
+      <div ref={top} className="contents">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <ResponsiveLayout display="flex" className="flex-col gap-1">
           <h1 className="font-[family-name:var(--font-serif)] text-3xl font-medium text-text-05">{workspaceText("myDrafts")}</h1>
           <p className="text-sm text-text-03">{workspaceText("writeTheRequestStartItWhenReadyAndApprove")}</p>
         </ResponsiveLayout>
         {!creating && (
-          <ActionButton type="button" className={primary} onClick={() => setCreating(true)}>{workspaceText("newDraft")}</ActionButton>
+          <ActionButton type="button" className={primary} data-focus-home="" onClick={() => setCreating(true)}>{workspaceText("newDraft")}</ActionButton>
         )}
       </header>
 
@@ -666,34 +819,38 @@ export default function ReviewedTasksPage() {
             task={null}
             onSaved={async (t) => {
               setCreating(false);
-              setSelected(t.id);
               await mutate();
+              open(t.id);
             }}
             onCancel={() => setCreating(false)}
+            onDirty={setTypedNew}
           />
         </section>
       )}
+      </div>
 
       <ResponsiveLayout display="grid" className="grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[18rem_minmax(0,1fr)]">
         <nav aria-label={workspaceText("yourDrafts")}>
           {isLoading ? (
             <p className="text-sm text-text-03">{workspaceText("loading")}</p>
-          ) : error ? (
+          ) : error && !data ? (
             <p role="alert" className="text-sm text-text-05">{workspaceText("draftsCouldNotBeLoaded")}</p>
           ) : tasks.length === 0 ? (
             <p className="text-sm text-text-03">{workspaceText("noDraftsYet")}</p>
           ) : (
             <ul className="flex flex-col gap-2">
+              {error && <li role="alert" className="text-sm text-text-05">{workspaceText("draftsNotRefreshed")}</li>}
               {tasks.map((t) => (
                 <li key={t.id}>
                   <ActionButton
                     type="button"
-                    onClick={() => setSelected(t.id)}
+                    id={`draft-${t.id}`}
+                    onClick={() => open(t.id)}
                     aria-current={t.id === selected ? "true" : undefined}
                     className={`flex min-h-11 w-full flex-col items-start rounded-xl border px-3 py-2 text-left ${t.id === selected ? "border-text-05 bg-background-neutral-01" : "border-border-01"}`}
                   >
                     <span className="w-full truncate text-sm font-semibold text-text-05">{t.title}</span>
-                    <span className="text-xs text-text-03">{STATE_LABEL[t.state]}</span>
+                    <span className="text-xs text-text-03">{STATE_LABEL[t.id === current?.id ? current.state : t.state]}</span>
                   </ActionButton>
                 </li>
               ))}
@@ -702,7 +859,14 @@ export default function ReviewedTasksPage() {
         </nav>
         <div>
           {current ? (
-            <TaskDetail key={`${current.id}-${current.version}`} task={current} onChange={refreshTasks} />
+            <TaskDetail
+              key={current.id}
+              task={current}
+              onChange={refreshTasks}
+              onDirty={setTypedHere}
+              offline={!!followError}
+              onBack={() => document.getElementById(`draft-${current.id}`)?.focus()}
+            />
           ) : selected ? (
             <p role={linkedError ? "alert" : "status"} className="text-sm text-text-03">
               {linkedError ? "This draft could not be opened." : "Loading draft…"}
@@ -712,6 +876,7 @@ export default function ReviewedTasksPage() {
           )}
         </div>
       </ResponsiveLayout>
-    </ResponsiveLayout>
+      <UnsavedChangesModal open={guard.confirmationOpen} onCancel={guard.cancelLeave} onDiscard={guard.discardAndLeave} />
+    </main>
   );
 }

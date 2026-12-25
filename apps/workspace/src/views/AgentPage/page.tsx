@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button, Card, MessageCard, Tabs, Text } from "@opal/components";
 import { Section, SettingsLayouts } from "@opal/layouts";
-import { useNavigation } from "@opal/navigation";
+import { useNavigation, wasOpenedInApp } from "@opal/navigation";
 import { SvgBubbleText, SvgCopy, SvgEdit } from "@opal/icons";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import { CopyAgentModal } from "@/lib/agents/components";
@@ -291,6 +291,24 @@ const PARTS = {
 } as const;
 const TABS = ["overview", "access", "quality", "versions"] as const;
 
+/** The same page for an agent that does not exist and one this person can't use. */
+export function AgentUnavailable() {
+  const t = useTranslations("agents.page.unavailable");
+  const navigation = useNavigation();
+  return (
+    <SettingsLayouts.Root>
+      <SettingsLayouts.Header title={t("title")} description={t("description")} />
+      <SettingsLayouts.Body>
+        <div>
+          <Button prominence="secondary" {...navigation.linkTo("/app/agents")}>
+            {t("back")}
+          </Button>
+        </div>
+      </SettingsLayouts.Body>
+    </SettingsLayouts.Root>
+  );
+}
+
 /** One agent, for everyone who can use it: what it is for, what it can reach, how it was tested, and its versions. */
 export default function AgentPage({ agentId }: { agentId: number | null }) {
   const t = useTranslations("agents.page");
@@ -302,28 +320,19 @@ export default function AgentPage({ agentId }: { agentId: number | null }) {
   const { agent, error: agentError } = useAgent(agentId);
   const { about, error: aboutError } = useAgentAbout(agentId);
   const error = agentError ?? aboutError;
+  const body = useRef<HTMLDivElement>(null);
+  const loaded = !!agent && !!about;
+  // The link that led here is gone, so the keyboard would start at the top of the page again.
+  useEffect(() => {
+    if (!loaded || !wasOpenedInApp() || document.activeElement !== document.body) return;
+    body.current?.querySelector<HTMLElement>("[role='heading'][aria-level='1']")?.focus();
+  }, [loaded]);
   // The same answer for an agent that does not exist and one this person can't use.
   const unavailable =
     agentId === null ||
     (error instanceof FetchError && [403, 404].includes(error.status));
 
-  if (unavailable) {
-    return (
-      <SettingsLayouts.Root>
-        <SettingsLayouts.Header
-          title={t("unavailable.title")}
-          description={t("unavailable.description")}
-        />
-        <SettingsLayouts.Body>
-          <div>
-            <Button prominence="secondary" {...navigation.linkTo("/app/agents")}>
-              {t("unavailable.back")}
-            </Button>
-          </div>
-        </SettingsLayouts.Body>
-      </SettingsLayouts.Root>
-    );
-  }
+  if (unavailable) return <AgentUnavailable />;
 
   const ready = agent && about ? { agent, about } : null;
   const actions = ready
@@ -369,6 +378,7 @@ export default function AgentPage({ agentId }: { agentId: number | null }) {
     : [];
 
   return (
+    <div ref={body} className="contents">
     <SettingsLayouts.Root loading={!ready && !error} error={!ready && !!error}>
       <SettingsLayouts.Header
         icon={
@@ -412,5 +422,6 @@ export default function AgentPage({ agentId }: { agentId: number | null }) {
         <CopyAgentModal agent={agent} onClose={() => setCopying(false)} />
       )}
     </SettingsLayouts.Root>
+    </div>
   );
 }

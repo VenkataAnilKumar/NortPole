@@ -21,6 +21,12 @@ from nortpole.error_handling.exceptions import NortPoleError
 from nortpole.governance.route_policy.enforce import check_route
 
 
+def require_known_agent(persona: Persona, user: User, db: Session) -> None:
+    """To someone who can't use it, a private agent answers like one that does not exist. The built-in agent is no secret."""
+    if persona.id != DEFAULT_PERSONA_ID and not user_can_access_persona(db, persona.id, user, get_editable=False):
+        raise NortPoleError(NortPoleErrorCode.NOT_FOUND, "Agent unavailable.")
+
+
 def require_preview_access(persona: Persona, user: User, db: Session) -> None:
     if user.is_anonymous:
         allowed = False
@@ -116,6 +122,7 @@ def create_preview_chat(
     persona = db.get(Persona, agent_id if agent_id is not None else DEFAULT_PERSONA_ID)
     if persona is None or (agent_id is not None and persona.id == DEFAULT_PERSONA_ID):
         raise NortPoleError(NortPoleErrorCode.NOT_FOUND, "Agent unavailable.")
+    require_known_agent(persona, user, db)
     require_preview_access(persona, user, db)
     current = None
     if agent_id is not None:

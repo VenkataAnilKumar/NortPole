@@ -131,7 +131,7 @@ def test_a_result_that_comes_after_cancelling_is_dropped(owner, _stubs) -> None:
     _stubs.side_effect = lambda *a, **k: (_cancel(owner, t.id), DRAFT)[1]  # cancelled while the model is answering
     assert run_queue.run_one("public")
     after = _get(t.id)
-    assert after.state == "cancelled" and after.draft_text is None and after.run_cancelled_at is not None
+    assert after.state == "plan_accepted" and after.draft_text is None and after.run_cancelled_at is not None
 
 
 def test_a_run_cancelled_while_searching_asks_no_model_for_a_draft(owner, _stubs) -> None:  # type: ignore[no-untyped-def]
@@ -139,7 +139,22 @@ def test_a_run_cancelled_while_searching_asks_no_model_for_a_draft(owner, _stubs
     with patch.object(execution, "gather_evidence", side_effect=lambda *a: (_cancel(owner, t.id), EV)[1]):
         assert run_queue.run_one("public")
     _stubs.assert_not_called()
-    assert _get(t.id).state == "cancelled"
+    assert _get(t.id).state == "plan_accepted"
+
+
+def test_a_stopped_run_can_run_again_and_the_old_one_writes_nothing(owner, _stubs) -> None:  # type: ignore[no-untyped-def]
+    t = _started(owner)
+    old = TASK_RUNS.claim()
+    stopped = _cancel(owner, t.id)
+    assert stopped.state is TaskState.PLAN_ACCEPTED and stopped.plan == t.plan
+    with get_session_with_current_tenant() as s:
+        again = api.run_task(t.id, api.VersionOnly(version=stopped.version), user=s.get(User, owner), db_session=s)
+    assert again.state is TaskState.RUNNING
+    TASK_RUNS.execute(old, lambda: False)
+    _stubs.assert_not_called()
+    assert _get(t.id).state == "running"
+    assert run_queue.run_one("public")
+    assert _get(t.id).state == "draft_ready"
 
 
 @pytest.mark.parametrize("change", [{"is_active": False}, {"effective_permissions": []}])
@@ -250,7 +265,7 @@ def test_stopping_runs_is_not_refusing_the_schedules_plan(world) -> None:  # typ
             assert fired.outcome == "plan_ready"
             t = api.accept_plan(fired.task_id, api.VersionOnly(version=s.get(NortPoleTask, fired.task_id).version), user=ann, db_session=s)
             t = start_run(s, ann, t)
-            assert api.cancel_task(t.id, api.VersionOnly(version=t.version), user=ann, db_session=s).state is TaskState.CANCELLED
+            assert api.cancel_task(t.id, api.VersionOnly(version=t.version), user=ann, db_session=s).state is TaskState.PLAN_ACCEPTED
         sched = s.get(NortPoleWorkflowSchedule, v.id)
         assert (sched.state, sched.unaccepted_streak) == ("active", 0)
 
