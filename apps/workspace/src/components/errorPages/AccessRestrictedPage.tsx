@@ -16,8 +16,7 @@ import { ApplicationStatus } from "@/lib/settings/types";
 import { richNodes } from "@opal/utils";
 import { SvgLock } from "@opal/icons";
 
-const linkClassName =
-  "text-action-selection-05 hover:text-action-selection-06 underline";
+const linkClassName = "text-action-text-link-05 underline";
 
 interface ResubscriptionSessionResponse {
   sessionId: string | null;

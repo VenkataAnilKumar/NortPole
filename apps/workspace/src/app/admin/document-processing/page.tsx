@@ -93,7 +93,7 @@ function Main() {
                       href="https://docs.unstructured.io/welcome"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-action-selection-05 underline-offset-4 hover:underline"
+                      className="text-action-text-link-05 underline-offset-4 hover:underline"
                     >
                       {chunks}
                     </a>

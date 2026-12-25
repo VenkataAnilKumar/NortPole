@@ -104,7 +104,7 @@ function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
                   link: (chunks) => (
                     <a
                       href="mailto:support@nortpole.local"
-                      className="text-action-selection-05"
+                      className="text-action-text-link-05"
                     >
                       {chunks}
                     </a>

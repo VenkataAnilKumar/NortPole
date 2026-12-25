@@ -277,7 +277,7 @@ export function SlackChannelConfigFormFields({
                             (viewUnselectableSets) => !viewUnselectableSets
                           )
                         }
-                        className="text-sm text-action-selection-05"
+                        className="text-sm text-action-text-link-05"
                       >
                         {viewUnselectableSets
                           ? t("form.documentSets.hideUnselectableButton.label")
@@ -363,7 +363,7 @@ export function SlackChannelConfigFormFields({
                             (viewSyncEnabledAgents) => !viewSyncEnabledAgents
                           )
                         }
-                        className="text-sm text-action-selection-05"
+                        className="text-sm text-action-text-link-05"
                       >
                         {viewSyncEnabledAgents
                           ? t("form.syncEnabledAgents.hideButton.label")
@@ -424,7 +424,7 @@ export function SlackChannelConfigFormFields({
                             (viewSyncEnabledAgents) => !viewSyncEnabledAgents
                           )
                         }
-                        className="text-sm text-action-selection-05"
+                        className="text-sm text-action-text-link-05"
                       >
                         {viewSyncEnabledAgents
                           ? t("form.syncEnabledAgents.hideButton.label")

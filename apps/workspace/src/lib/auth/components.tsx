@@ -502,9 +502,9 @@ export function EmailPasswordForm({
             {user?.is_anonymous_user && (
               <NavLink
                 href="/app"
-                className="text-xs text-action-selection-05 cursor-pointer text-center w-full font-medium mx-auto"
+                className="text-xs text-action-text-link-05 cursor-pointer text-center w-full font-medium mx-auto"
               >
-                <span className="hover:border-b hover:border-dotted hover:border-action-selection-05">
+                <span className="hover:border-b hover:border-dotted hover:border-action-text-link-05">
                   {t("emailPasswordForm.continueAsGuest.label")}
                 </span>
               </NavLink>
