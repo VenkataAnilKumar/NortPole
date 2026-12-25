@@ -6,6 +6,11 @@ const isUsable = (element: HTMLElement) => element.isConnected && !element.match
 const inDialog = (element: EventTarget | null) =>
   element instanceof Element && element.closest("[role='dialog'], [role='alertdialog']") !== null;
 
+const isInView = (element: HTMLElement) => {
+  const { top, bottom } = element.getBoundingClientRect();
+  return bottom > 0 && top < window.innerHeight;
+};
+
 /**
  * Keeps the keyboard's place in a part of the page. A button that goes away or is disabled by its own action drops the
  * focus to the top of the page. This gives it back to that button when it can be used again, or else to the next best
@@ -15,10 +20,11 @@ const inDialog = (element: EventTarget | null) =>
  * 2. the nearest `data-focus-place` that was around the button and is still there, or is there again;
  * 3. `data-focus-home`.
  *
- * These need a `tabIndex` of -1 unless they are controls. Someone who moved the focus elsewhere is left alone.
+ * These need a `tabIndex` of -1 unless they are controls. Someone who moved the focus elsewhere is left alone, and the
+ * page does not scroll for someone who scrolled the old place out of view to read something else.
  */
 export default function useKeepFocus<T extends HTMLElement>(root: RefObject<T | null>, busy = false) {
-  const last = useRef<{ element: HTMLElement; places: string[] } | null>(null);
+  const last = useRef<{ element: HTMLElement; places: string[]; scrolledAway: boolean } | null>(null);
 
   useEffect(() => {
     const area = root.current;
@@ -29,7 +35,7 @@ export default function useKeepFocus<T extends HTMLElement>(root: RefObject<T | 
       for (let at: Element | null = target; at && at !== area; at = at.parentElement) {
         if (at instanceof HTMLElement && at.dataset.focusPlace) places.push(at.dataset.focusPlace);
       }
-      last.current = { element: target, places };
+      last.current = { element: target, places, scrolledAway: false };
     };
     const leave = ({ target, relatedTarget }: FocusEvent) => {
       if (relatedTarget instanceof Node && area.contains(relatedTarget)) return;
@@ -40,11 +46,17 @@ export default function useKeepFocus<T extends HTMLElement>(root: RefObject<T | 
         if (last.current?.element === target && isUsable(last.current.element)) last.current = null;
       });
     };
+    // Noted while scrolling, because an element that is gone has no place on the screen.
+    const scrolled = () => {
+      if (last.current?.element.isConnected) last.current.scrolledAway = !isInView(last.current.element);
+    };
     area.addEventListener("focusin", enter);
+    document.addEventListener("scroll", scrolled, { capture: true, passive: true });
     area.addEventListener("focusout", leave);
     return () => {
       area.removeEventListener("focusin", enter);
       area.removeEventListener("focusout", leave);
+      document.removeEventListener("scroll", scrolled, { capture: true });
     };
   }, [root]);
 
@@ -62,6 +74,6 @@ export default function useKeepFocus<T extends HTMLElement>(root: RefObject<T | 
           (element) => element && isUsable(element)
         );
     last.current = null;
-    next?.focus();
+    next?.focus({ preventScroll: from.scrolledAway });
   });
 }

@@ -1828,7 +1828,8 @@ def upsert_persona(
                     "Cannot attach hierarchy nodes you don't have access to"
                 )
 
-    # Fetch and attach documents by IDs, filtering for access permissions
+    # Fetch and attach documents by IDs, filtering for access permissions. Like libraries and folders, what is attached
+    # already stays when the person saving can't open it.
     attached_documents = None
     if document_ids is not None:
         user_email = user.email if user else None
@@ -1842,6 +1843,11 @@ def upsert_persona(
             external_group_ids=external_group_ids,
             user_id=user.id if user else None,
         )
+        if existing_persona and not recycling_deleted:
+            open_ids = {d.id for d in attached_documents}
+            attached_documents += [
+                d for d in existing_persona.attached_documents if d.id in document_ids and d.id not in open_ids
+            ]
         if not attached_documents and document_ids:
             raise ValueError("documents not found or not accessible")
 

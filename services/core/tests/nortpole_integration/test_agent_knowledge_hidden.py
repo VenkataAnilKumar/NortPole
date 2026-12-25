@@ -17,6 +17,7 @@ from nortpole.db.persona import (
     get_minimal_persona_snapshots_paginated,
     get_persona_snapshots_for_user,
     get_persona_snapshots_paginated,
+    upsert_persona,
 )
 from nortpole.error_handling.error_codes import NortPoleErrorCode
 from nortpole.error_handling.exceptions import NortPoleError
@@ -91,6 +92,32 @@ def test_saving_the_form_keeps_what_the_editor_cannot_see(db: Session, shared) -
     )
     assert {s.id for s in saved.document_sets} == {closed.id, opened.id}
     assert f"Falcon {word}" not in saved.model_dump_json() and f"Plan {word}" not in saved.model_dump_json()
+
+
+def test_saving_keeps_an_attached_document_the_editor_cannot_open(db: Session, shared) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    _, agent, _, _, document, word = shared
+    editor = _user(db)
+    _share(db, agent, editor, PersonaSharePermission.EDITOR)
+    opened, secret = f"https://example.com/open-{word}", f"https://example.com/secret-{word}"
+    for name, access in ((opened, AccessType.PUBLIC), (secret, AccessType.PRIVATE)):
+        connector, credential, _ = _source(db, name, access)
+        _doc(db, name, connector, credential)
+    db.flush()
+
+    def save(document_ids: list[str], agent_id: int | None = agent.id) -> set[str]:
+        saved = upsert_persona(user=editor, name=f"Agent {uuid4().hex[:8]}", description="", starter_messages=None, system_prompt="x", task_prompt="",
+                               datetime_aware=False, is_public=None, db_session=db, persona_id=agent_id, document_ids=document_ids, commit=False)
+        return {d.id for d in saved.attached_documents}
+
+    assert save([document.id]) == {document.id}
+    assert save([document.id, opened]) == {document.id, opened}
+    # Only what was attached already: nobody adds what they can't open, to this agent or a new one.
+    assert save([document.id, secret]) == {document.id}
+    with pytest.raises(ValueError, match="not accessible"):
+        save([document.id], None)
+    # Once removed, it can't come back.
+    assert save([opened]) == {opened}
+    assert save([document.id, opened]) == {opened}
 
 
 def test_versions_and_previews_do_not_tell_that_a_private_agent_exists(db: Session) -> None:  # noqa: F811

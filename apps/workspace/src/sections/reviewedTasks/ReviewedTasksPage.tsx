@@ -783,8 +783,8 @@ export default function ReviewedTasksPage() {
     goTo.current = null;
     const title = document.getElementById("task-title");
     title?.focus();
-    // On a phone, the focus alone can leave the draft at the bottom of the screen.
-    if (!window.matchMedia("(min-width: 768px)").matches) title?.scrollIntoView?.({ block: "start" });
+    // On a phone, the focus alone can leave the draft at the bottom of the screen. The way back to the list is above the title.
+    if (!window.matchMedia("(min-width: 768px)").matches) title?.closest("article")?.scrollIntoView?.({ block: "start" });
   }, []);
   const open = (id: string) => {
     const go = () => {

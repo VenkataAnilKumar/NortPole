@@ -27,6 +27,7 @@ def hide_closed_knowledge(
     for snapshot in snapshots:
         snapshot.document_sets = [s if s.id in open_libraries else s.closed() for s in snapshot.document_sets]
 
+    # Folder names are open to everyone in this edition: the filter below lets every folder through.
     full = [s for s in snapshots if isinstance(s, PersonaSnapshot)]
     node_ids = {n.id for snapshot in full for n in snapshot.hierarchy_nodes}
     document_ids = {d.id for snapshot in full for d in snapshot.attached_documents}

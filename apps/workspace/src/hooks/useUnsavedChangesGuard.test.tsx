@@ -109,4 +109,90 @@ describe("useUnsavedChangesGuard", () => {
     act(() => result.current.discardAndLeave());
     expect(mockReplace).toHaveBeenCalledWith("/target?tab=one#section");
   });
+
+  describe("with the browser's Back and Forward", () => {
+    const router = jest.fn();
+    const settled = () => act(async () => new Promise((resolve) => setTimeout(resolve, 60)));
+    const at = () => window.location.pathname;
+
+    // The router starts to listen after the guard's module has loaded, and before any page is there.
+    beforeEach(() => window.addEventListener("popstate", router));
+    afterEach(() => {
+      window.removeEventListener("popstate", router);
+      router.mockReset();
+      Reflect.deleteProperty(window, "navigation");
+    });
+
+    async function openPage() {
+      window.history.pushState({ at: 0 }, "", "/before");
+      window.history.pushState({ at: 1 }, "", "/page");
+      window.history.pushState({ at: 2 }, "", "/after");
+      window.history.back();
+      await settled();
+      router.mockReset();
+      return renderHook(({ isDirty }) => useUnsavedChangesGuard({ isDirty }), { initialProps: { isDirty: true } });
+    }
+
+    it("stays on the page and asks, then goes back when told to", async () => {
+      const { result } = await openPage();
+      window.history.back();
+      await settled();
+      expect(at()).toBe("/page");
+      expect(result.current.confirmationOpen).toBe(true);
+      expect(router).not.toHaveBeenCalled();
+
+      act(() => result.current.cancelLeave());
+      await settled();
+      expect(at()).toBe("/page");
+
+      window.history.back();
+      await settled();
+      expect(result.current.confirmationOpen).toBe(true);
+      act(() => result.current.discardAndLeave());
+      await settled();
+      expect(at()).toBe("/before");
+      expect(router).toHaveBeenCalledTimes(1);
+    });
+
+    it("goes forward when Forward was pressed", async () => {
+      Object.defineProperty(window, "navigation", {
+        configurable: true,
+        value: { get currentEntry() { return { index: window.history.state?.at ?? 0 }; } },
+      });
+      const { result } = await openPage();
+      window.history.forward();
+      await settled();
+      expect(at()).toBe("/page");
+      act(() => result.current.discardAndLeave());
+      await settled();
+      expect(at()).toBe("/after");
+    });
+
+    it("leaves Back alone when nothing is unsaved, or within the page", async () => {
+      const { result, rerender } = await openPage();
+      window.history.pushState({ at: 2 }, "", "/page#part");
+      window.history.back();
+      await settled();
+      expect(result.current.confirmationOpen).toBe(false);
+      expect(router).toHaveBeenCalledTimes(1);
+
+      rerender({ isDirty: false });
+      window.history.back();
+      await settled();
+      expect(at()).toBe("/before");
+      expect(router).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("gives the focus back when the person stays", async () => {
+    const { result } = renderHook(() => useUnsavedChangesGuard({ isDirty: true }));
+    const button = document.createElement("button");
+    document.body.append(button);
+    button.focus();
+    act(() => result.current.requestLeave(jest.fn()));
+    button.blur(); // as the dialog does
+    act(() => result.current.cancelLeave());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 60)));
+    expect(button).toHaveFocus();
+  });
 });
