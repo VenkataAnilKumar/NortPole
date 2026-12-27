@@ -46,7 +46,7 @@ export default function TextChunk({
         return (
           <a
             href={buildArtifactUrl(sessionId, path)}
-            className="cursor-pointer text-link hover:text-link-hover"
+            className="cursor-pointer text-action-text-link-05"
             onClick={(event) => {
               event.preventDefault();
               const name = path.split("/").pop() ?? path;

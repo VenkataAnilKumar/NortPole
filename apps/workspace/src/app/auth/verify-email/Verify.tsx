@@ -82,7 +82,7 @@ export default function Verify({ user }: VerifyProps) {
               <div className="text-center">
                 <RequestNewVerificationEmail email={user.email}>
                   {/* TODO(@raunakab): migrate to @opal/components Text */}
-                  <p className="text-sm mt-2 text-link">
+                  <p className="text-sm mt-2 text-action-text-link-05">
                     {t("verifyEmail.getNewEmailLink.label")}
                   </p>
                 </RequestNewVerificationEmail>

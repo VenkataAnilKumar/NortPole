@@ -115,7 +115,7 @@ const DEFAULT_COMPONENTS = {
       return (
         <NavLink
           href={href as Route}
-          className="text-link hover:text-link-hover underline underline-offset-2"
+          className="text-action-text-link-05 underline underline-offset-2"
           {...props}
         >
           {children}
@@ -126,7 +126,7 @@ const DEFAULT_COMPONENTS = {
     return (
       <a
         href={href}
-        className="text-link hover:text-link-hover underline underline-offset-2"
+        className="text-action-text-link-05 underline underline-offset-2"
         {...(isHttp ? { target: "_blank", rel: "noopener noreferrer" } : {})}
         {...props}
       >

@@ -285,10 +285,15 @@ pre[class*="language-"] {
 /* Card wrapper — holds the background, border-radius, padding, and fade overlay.
    Does NOT scroll — the inner .markdown-table-breakout handles that. */
 .markdown-table-card {
+  --table-background: var(--background-neutral-01);
   position: relative;
-  background: var(--background-neutral-01);
+  background: var(--table-background);
   border-radius: 0.5rem;
   padding: 0.5rem 0;
+}
+/* Links have too little contrast on the dark neutral-01. */
+.dark .markdown-table-card {
+  --table-background: var(--background-tint-02);
 }
 
 /*
@@ -333,7 +338,7 @@ pre[class*="language-"] {
   background: linear-gradient(
     to right,
     transparent,
-    var(--background-neutral-01)
+    var(--table-background)
   );
   border-radius: 0 0.5rem 0.5rem 0;
   opacity: 0;
@@ -343,7 +348,7 @@ pre[class*="language-"] {
   background: linear-gradient(
     to left,
     transparent,
-    var(--background-neutral-01)
+    var(--table-background)
   );
   border-radius: 0.5rem 0 0 0.5rem;
 }
