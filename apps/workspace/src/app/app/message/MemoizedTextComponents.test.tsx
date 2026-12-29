@@ -39,6 +39,7 @@ describe("MemoizedAnchor", () => {
       name: "Download the Word document",
     });
     expect(button.querySelector("strong")).not.toBeNull();
+    expect(button).toHaveClass("text-action-text-link-05", "underline");
 
     await userEvent.click(button);
     expect(updatePresentingDocument).toHaveBeenCalledWith({
@@ -58,6 +59,7 @@ describe("MemoizedAnchor", () => {
     );
 
     const link = screen.getByRole("link", { name: "Example page" });
+    expect(link).toHaveClass("text-action-text-link-05", "underline");
     expect(link).toHaveAttribute("href", "https://example.com/page");
   });
 

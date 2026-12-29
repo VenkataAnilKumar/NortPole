@@ -70,7 +70,7 @@ const FederatedConnectorTitle = ({
   const t = useTranslations("admin.documents");
   const sourceType = federatedConnector.source.replace(/^federated_/, "");
 
-  const mainSectionClassName = "text-blue-500 dark:text-blue-100 flex w-fit";
+  const mainSectionClassName = "text-action-text-link-05 flex w-fit";
   const mainDisplay = (
     <>
       <SourceIcon sourceType={sourceType as any} iconSize={16} />
@@ -233,7 +233,7 @@ const DocumentSetTable = ({
                               }
                               key={ccPairSummary.id}
                             >
-                              <div className="text-blue-500 dark:text-blue-100 flex w-fit">
+                              <div className="text-action-text-link-05 flex w-fit">
                                 <SourceIcon
                                   sourceType={ccPairSummary.source}
                                   iconSize={16}

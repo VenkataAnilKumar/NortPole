@@ -92,7 +92,7 @@ export function AppPopup() {
                 a: ({ node, children, ...props }) => (
                   <a
                     {...props}
-                    className="text-link hover:text-link-hover"
+                    className="text-action-text-link-05"
                     target="_blank"
                     rel="noopener noreferrer"
                   >
@@ -161,7 +161,7 @@ export function AppPopup() {
                         a: ({ node, children, ...props }) => (
                           <a
                             {...props}
-                            className="text-link hover:text-link-hover"
+                            className="text-action-text-link-05"
                             target="_blank"
                             rel="noopener noreferrer"
                           >

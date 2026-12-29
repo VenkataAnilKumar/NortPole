@@ -36,7 +36,7 @@ export default function Page() {
           {t("createAccount.differentEmailPrompt.text")}{" "}
           <NavLink
             href="/auth/login"
-            className="text-action-selection-05 hover:underline"
+            className="text-action-text-link-05 hover:underline"
           >
             {t("createAccount.signInLink.label")}
           </NavLink>

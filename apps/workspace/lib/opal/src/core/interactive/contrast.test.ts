@@ -4,13 +4,13 @@ import { join } from "path";
 type Tokens = Record<string, { value: string }>;
 
 const read = (file: string) => readFileSync(join(__dirname, file), "utf8");
-const tokens = (file: string) => JSON.parse(read(`../../../../../shared/tokens/${file}.json`));
+const tokens = (file: string) => JSON.parse(read(`../../../../shared/tokens/${file}.json`));
 const PRIMITIVES: Tokens = tokens("primitives");
 const THEMES: Record<string, Tokens> = {
   light: tokens("semantic-light").light,
   dark: tokens("semantic-dark").dark,
 };
-const STYLES = read("styles.css");
+const STYLES = read("stateful/styles.css") + read("stateless/styles.css");
 
 /** The hex colour of a token. A reference such as `{blue-60}` is a primitive or another token of the theme. */
 function hex(theme: string, name: string): string {
@@ -33,28 +33,36 @@ function contrast(one: string, other: string): number {
   return (high + 0.05) / (low + 0.05);
 }
 
-/** The text colour that a variant gives a state at rest. */
-function textToken(variant: string, state: string): string {
-  const rule = STYLES.split(`[data-interactive-variant="${variant}"][data-interactive-state="${state}"] {`)[1];
+/** The text colour that a variant gives a state or a prominence at rest. */
+function textToken(variant: string, kind: "state" | "prominence", name: string): string {
+  const rule = STYLES.split(`[data-interactive-variant="${variant}"][data-interactive-${kind}="${name}"] {`)[1];
   const token = rule?.split("}")[0]?.match(/--interactive-foreground: var\(--([\w-]+)\)/)?.[1];
-  if (!token) throw new Error(`No text colour for ${variant} ${state}`);
+  if (!token) throw new Error(`No text colour for ${variant} ${name}`);
   return token;
 }
 
 // At rest, on a page or in a menu, hovered and pressed.
 const BACKGROUNDS = ["action-selection-01", "background-tint-01", "background-neutral-00", "background-tint-02", "background-tint-00"];
 
-describe.each(["light", "dark"])("selected options in %s mode", (theme) => {
+function expectReadable(theme: string, token: string) {
+  for (const background of BACKGROUNDS) {
+    const enough = contrast(hex(theme, token), hex(theme, background)) >= 4.5;
+    expect({ background, enough }).toEqual({ background, enough: true });
+  }
+}
+
+describe.each(["light", "dark"])("blue text in %s mode can be read on every background", (theme) => {
   it.each([
     ["select-heavy", "selected"],
     ["select-heavy", "filled"],
     ["select-card", "selected"],
     ["select-light", "selected"],
     ["select-light", "filled"],
-  ])("%s, %s: the text can be read on every background", (variant, state) => {
-    const text = hex(theme, textToken(variant, state));
-    for (const background of BACKGROUNDS) {
-      expect({ background, enough: contrast(text, hex(theme, background)) >= 4.5 }).toEqual({ background, enough: true });
-    }
-  });
+  ])("options: %s, %s", (variant, state) => expectReadable(theme, textToken(variant, "state", state)));
+
+  it.each(["secondary", "tertiary", "internal"])("action buttons: %s", (prominence) =>
+    expectReadable(theme, textToken("action", "prominence", prominence))
+  );
+
+  it("links", () => expectReadable(theme, "action-text-link-05"));
 });

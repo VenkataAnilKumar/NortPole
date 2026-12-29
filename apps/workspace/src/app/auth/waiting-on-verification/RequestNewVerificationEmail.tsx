@@ -19,7 +19,7 @@ export function RequestNewVerificationEmail({
 
   return (
     <button
-      className="text-link"
+      className="text-action-text-link-05"
       onClick={async () => {
         setIsRequestingVerification(true);
         const response = await requestEmailVerification(email);

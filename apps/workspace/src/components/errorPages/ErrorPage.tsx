@@ -27,7 +27,7 @@ export default function Error() {
           t.rich("configError.adminHint.text", {
             docsLink: (chunks) => (
               <a
-                className="text-action-selection-05"
+                className="text-action-text-link-05"
                 href={`${DOCS_BASE_URL}?utm_source=app&utm_medium=error_page&utm_campaign=config_error`}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -44,7 +44,7 @@ export default function Error() {
           t.rich("needHelp.text", {
             discordLink: (chunks) => (
               <a
-                className="text-action-selection-05"
+                className="text-action-text-link-05"
                 href="https://discord.gg/4NA5SbzrWb"
                 target="_blank"
                 rel="noopener noreferrer"

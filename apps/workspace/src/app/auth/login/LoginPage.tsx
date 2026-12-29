@@ -116,7 +116,7 @@ export default function LoginPage({
                 navigation.load("/auth/signup");
               }
             }}
-            className="text-link font-medium cursor-pointer"
+            className="text-action-text-link-05 font-medium cursor-pointer"
           >
             {t("login.createAccountButton.label")}
           </button>

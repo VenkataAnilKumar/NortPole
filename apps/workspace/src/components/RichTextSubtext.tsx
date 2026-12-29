@@ -48,7 +48,7 @@ export function RichTextSubtext({
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-link hover:text-link-hover underline"
+            className="text-action-text-link-05 underline"
             onClick={(e) => e.stopPropagation()}
           >
             {linkText}
@@ -63,7 +63,7 @@ export function RichTextSubtext({
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-link hover:text-link-hover underline"
+            className="text-action-text-link-05 underline"
             onClick={(e) => e.stopPropagation()}
           >
             {url}

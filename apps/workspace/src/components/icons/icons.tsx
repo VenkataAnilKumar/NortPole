@@ -17,7 +17,6 @@ export interface LogoIconProps extends IconProps {
 }
 
 export const defaultTailwindCSS = "my-auto flex shrink-0 text-default";
-export const defaultTailwindCSSBlue = "my-auto flex shrink-0 text-link";
 
 export const LogoIcon = ({
   size = 16,
