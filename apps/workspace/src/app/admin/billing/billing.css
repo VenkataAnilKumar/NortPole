@@ -134,17 +134,17 @@
 }
 
 .billing-option[data-selected="true"] .billing-option-title {
-  color: var(--action-selection-05);
+  color: var(--action-selection-06);
 }
 
 .billing-option-badge {
-  color: var(--action-selection-05);
+  color: var(--action-selection-06);
 }
 
 .billing-option-check {
   width: 1rem;
   height: 1rem;
-  stroke: var(--action-selection-05);
+  stroke: var(--action-selection-06);
 }
 
 .billing-error-text {

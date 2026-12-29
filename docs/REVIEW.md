@@ -912,12 +912,21 @@ A separate session used the pages of steps 0 to 6 in a browser, with two users, 
 
 **Contrast of links.** Blue links had a contrast of 4.1 to 1 or less in dark mode, and 4.3 on tinted backgrounds in light mode. `action-text-link-05` is now a lighter blue in dark mode, which gives at least 4.5 on every usual background, and blue action buttons on hover get it too. The links on the sign-in, error and access pages and in the administrator's connector, library, Slack and document pages use that token. So do "Open" and "Download" for files that a custom tool returns, which were a pale blue on white and almost invisible in light mode. `contrast.test.ts` covers links and action buttons. axe found no problem with the links on the create-account and document processing pages in both themes. The other changed links were not opened.
 
-Links and file buttons in chat answers had no colour, only an underline. Links in some other places, such as the sign-in page, notices and skill previews, used the class `text-link`, which was never defined. All of them now use `action-text-link-05`, and the undefined class is gone. In a browser, the links in a chat answer (in text, bold, a quote, a table and a heading, and a file) were blue and underlined in both themes, and axe found no problem. axe missed the tables: measured from the pixels, links there had 4.4 to 1 in dark mode. Tables in chat answers now have a slightly darker background in dark mode, which gives 4.5. The other places were not opened. Left as they are:
+Links and file buttons in chat answers had no colour, only an underline. Links in some other places, such as the sign-in page, notices and skill previews, used the class `text-link`, which was never defined. All of them now use `action-text-link-05`, and the undefined class is gone. In a browser, the links in a chat answer (in text, bold, a quote, a table and a heading, and a file) were blue and underlined in both themes, and axe found no problem. axe missed the tables: measured from the pixels, links there had 4.4 to 1 in dark mode. Tables in chat answers now have a slightly darker background in dark mode, which gives 4.5. The other places were not opened. Links in the assistant's thinking steps stay grey on purpose, like the text there.
 
-- Links in the assistant's thinking steps are grey on purpose, like the text there.
-- Links in document previews have no link colour of their own.
-- The red text on the sign-in error page has a contrast of 4.0 to 1.
-- Small blue texts that are not links, such as "Preferred response" and the number of unread notifications, keep `action-selection-05`.
+**Remaining colours.** The three smaller points left over from this are fixed:
+
+- The error card on the sign-in error page uses `status-text-error-05`, the red made for text: 10 to 1 in dark mode, up from 4.0. The sign-in pages are always dark.
+- Small blue texts that are not links use `action-selection-06`: "Preferred response", the number of unread notifications, the selected plan at checkout, and the text shown while a file is dragged over an upload field or a project.
+- Links in document previews use `action-text-link-05`.
+
+The error page, "Preferred response", the number of unread notifications and the preview of a chat document were checked in a browser in both themes. Checkout, the drag texts and the Markdown preview in Craft were not opened.
+
+Still open:
+
+- About 40 other error messages use `status-error-05` as text. That has at most 4.0 to 1 in dark mode and is fine in light mode. `status-text-error-05` would fix them, but changes how errors look in dark mode in the whole app.
+- While a file is held directly over an upload field, its text has 4.2 to 1 in light mode.
+- Answers that were not preferred are dimmed on purpose, so their model names have low contrast.
 
 **Known gaps**
 

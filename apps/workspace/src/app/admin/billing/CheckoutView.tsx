@@ -84,7 +84,7 @@ function BillingOption({
             width="fit"
             height="fit"
           >
-            <Text font="secondary-action" color="action-selection-05">
+            <Text font="secondary-action" color="action-selection-06">
               {badge}
             </Text>
             <SvgCheck className="billing-option-check" />

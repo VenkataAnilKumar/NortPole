@@ -137,7 +137,7 @@ export default function MultiModelPanel({
           readOnly ? (
             isPreferred ? (
               <div className="flex items-center px-2">
-                <span className="text-action-selection-05 shrink-0">
+                <span className="text-action-selection-06 shrink-0">
                   <Text
                     font="secondary-body"
                     color="inherit"
@@ -153,7 +153,7 @@ export default function MultiModelPanel({
             <div className="flex items-center gap-1 px-2">
               {isPreferred && (
                 <>
-                  <span className="text-action-selection-05 shrink-0">
+                  <span className="text-action-selection-06 shrink-0">
                     <Text
                       font="secondary-body"
                       color="inherit"

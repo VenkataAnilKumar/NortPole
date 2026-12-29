@@ -313,7 +313,7 @@ export default function NotificationsPopover({
 
         <Section flexDirection="row" gap={1} justifyContent="end">
           {undismissedCount !== 0 && (
-            <span className="text-action-selection-05 font-secondary-body">
+            <span className="text-action-selection-06 font-secondary-body">
               {t("notifications.unreadCount.label", {
                 count: undismissedCount,
               })}

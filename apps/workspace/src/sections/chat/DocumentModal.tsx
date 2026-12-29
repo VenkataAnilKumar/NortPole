@@ -87,7 +87,7 @@ export default function DocumentModal({
             {preview ? (
               <article
                 aria-label={t("preview")}
-                className="min-h-64 break-words rounded-lg border border-border-02 p-4 text-text-05 [&_a]:underline [&_h1]:mb-3 [&_h1]:text-2xl [&_h2]:mb-2 [&_h2]:text-xl [&_h3]:mb-2 [&_h3]:text-lg [&_li_p]:mb-0 [&_ol]:mb-3 [&_ol]:list-decimal [&_ol]:ps-6 [&_p]:mb-3 [&_pre]:overflow-auto [&_ul]:mb-3 [&_ul]:list-disc [&_ul]:ps-6"
+                className="min-h-64 break-words rounded-lg border border-border-02 p-4 text-text-05 [&_a]:text-action-text-link-05 [&_a]:underline [&_h1]:mb-3 [&_h1]:text-2xl [&_h2]:mb-2 [&_h2]:text-xl [&_h3]:mb-2 [&_h3]:text-lg [&_li_p]:mb-0 [&_ol]:mb-3 [&_ol]:list-decimal [&_ol]:ps-6 [&_p]:mb-3 [&_pre]:overflow-auto [&_ul]:mb-3 [&_ul]:list-disc [&_ul]:ps-6"
               >
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
