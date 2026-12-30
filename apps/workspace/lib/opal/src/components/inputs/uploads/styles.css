@@ -45,15 +45,15 @@
 }
 
 .opal-input-upload[data-drag] .opal-input-upload-label {
-  color: var(--action-selection-05);
+  color: var(--action-selection-06);
 }
 
 .opal-input-upload[data-drag] .opal-input-leading-icon .opal-icon-container {
-  color: var(--action-selection-05);
+  color: var(--action-selection-06);
 }
 
 /* InputMultiUpload: its drop copy is the tag field's placeholder. */
 .opal-input-upload[data-drag] .opal-input-type-in-tag-trigger > * {
   @apply font-main-ui-action;
-  color: var(--action-selection-05);
+  color: var(--action-selection-06);
 }

@@ -330,7 +330,7 @@ export default function UserLibraryModal({
             <div className="flex w-full flex-col gap-3">
               {actionError && (
                 <div className="rounded-8 border border-status-error-02 bg-status-error-01 px-3 py-2">
-                  <Text font="secondary-body" color="status-error-05">
+                  <Text font="secondary-body" color="status-text-error-05">
                     {actionError}
                   </Text>
                 </div>
@@ -352,7 +352,7 @@ export default function UserLibraryModal({
                   </div>
                 ) : error ? (
                   <div className="flex items-center justify-center py-12">
-                    <Text font="secondary-body" color="status-error-05">
+                    <Text font="secondary-body" color="status-text-error-05">
                       {t("errors.loadFailed")}
                     </Text>
                   </div>

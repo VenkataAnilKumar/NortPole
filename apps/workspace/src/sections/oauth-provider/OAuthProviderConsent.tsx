@@ -131,7 +131,7 @@ export default function OAuthProviderConsent({
               {t("consent.access")}
             </Text>
             {failed && (
-              <Text font="main-ui-body" role="alert" color="status-error-05">
+              <Text font="main-ui-body" role="alert" color="status-text-error-05">
                 {t("consent.failed")}
               </Text>
             )}

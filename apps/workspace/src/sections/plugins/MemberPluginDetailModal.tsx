@@ -585,7 +585,7 @@ export function MemberPluginDetailContent({
           <Modal.Body>
             <Text>{switchCopy("body")}</Text>
             {saveError && (
-              <Text role="alert" color="status-error-05">
+              <Text role="alert" color="status-text-error-05">
                 {saveError}
               </Text>
             )}
@@ -635,7 +635,7 @@ export function MemberPluginDetailContent({
                 )}
                 {action.kind === "disconnectError" && (
                   <div role="alert">
-                    <Text color="status-error-05">
+                    <Text color="status-text-error-05">
                       {t("detail.disconnectFailed")}
                     </Text>
                   </div>
@@ -857,7 +857,7 @@ export function MemberPluginDetailContent({
                   }
                 />
                 {saveError && (
-                  <Text role="alert" color="status-error-05">
+                  <Text role="alert" color="status-text-error-05">
                     {saveError}
                   </Text>
                 )}

@@ -337,7 +337,7 @@ export function SlackChannelConfigFormFields({
                       </div>
                     )}
                     <ErrorMessage
-                      className="text-red-500 text-sm mt-1"
+                      className="text-status-text-error-05 text-sm mt-1"
                       name="document_sets"
                       component="div"
                     />

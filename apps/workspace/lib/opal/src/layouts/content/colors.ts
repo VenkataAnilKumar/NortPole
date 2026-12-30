@@ -19,5 +19,5 @@ export const CONTENT_STATUS_COLORS: Record<
   warning: { text: "text-status-warning-05", fg: "var(--status-warning-05)" },
   pending: { text: "text-theme-amber-05", fg: "var(--theme-amber-05)" },
   queued: { text: "text-theme-purple-05", fg: "var(--theme-purple-05)" },
-  error: { text: "text-status-error-05", fg: "var(--status-error-05)" },
+  error: { text: "text-status-text-error-05", fg: "var(--status-text-error-05)" },
 };

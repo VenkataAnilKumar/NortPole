@@ -222,7 +222,7 @@ export const FederatedConnectorSelector = ({
         <ErrorMessage
           name={name}
           component="div"
-          className="text-action-danger-05 text-xs mt-1"
+          className="text-status-text-error-05 text-xs mt-1"
         />
       )}
     </div>

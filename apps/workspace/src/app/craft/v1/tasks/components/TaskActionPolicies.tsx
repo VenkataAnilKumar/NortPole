@@ -138,7 +138,7 @@ function AppActionPolicyGroups({
     <>
       {(errors.apps || errors.servers) && (
         <Section height="auto" alignItems="start" gap={2}>
-          <Text font="secondary-body" color="status-error-05">
+          <Text font="secondary-body" color="status-text-error-05">
             {tPlugins(errors.apps ? "appsError" : "serversError")}
           </Text>
           <Button prominence="secondary" onClick={() => void refresh()}>

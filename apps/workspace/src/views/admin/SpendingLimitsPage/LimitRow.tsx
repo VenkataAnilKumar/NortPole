@@ -60,7 +60,7 @@ function UsageSummary({ amount, used, budget }: UsageSummaryProps) {
         <Section gap={0} alignItems="start" height="auto">
           <Text
             font="secondary-body"
-            color={over ? "status-error-05" : "text-03"}
+            color={over ? "status-text-error-05" : "text-03"}
           >
             {amount}
           </Text>
@@ -70,7 +70,7 @@ function UsageSummary({ amount, used, budget }: UsageSummaryProps) {
             <Section gap={0} width="fit" height="auto">
               <Text
                 font="main-ui-action"
-                color={over ? "status-error-05" : "text-04"}
+                color={over ? "status-text-error-05" : "text-04"}
                 wordWrap="whitespace-nowrap"
               >
                 {t("percent", { percent: Math.round(percent) })}
@@ -475,7 +475,7 @@ export default function LimitRow({
             </Section>
           </Section>
           {(costOver || tokensOver) && (
-            <Text font="secondary-body" color="status-error-05">
+            <Text font="secondary-body" color="status-text-error-05">
               {blockedMessage}
             </Text>
           )}

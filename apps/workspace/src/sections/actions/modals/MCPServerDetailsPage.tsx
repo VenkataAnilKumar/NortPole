@@ -390,7 +390,7 @@ export default function MCPServerDetailsPage({
                         <Text
                           id={serverUrlErrorId}
                           font="secondary-body"
-                          color="status-error-05"
+                          color="status-text-error-05"
                         >
                           {formikProps.errors.server_url}
                         </Text>

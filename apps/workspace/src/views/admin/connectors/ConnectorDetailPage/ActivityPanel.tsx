@@ -384,7 +384,7 @@ function ConnectorsFilter({ value, onChange }: ConnectorsFilterProps) {
         className={cn("cursor-pointer", highlighted && "bg-background-tint-02")}
         {...props}
       >
-        <Text font="secondary-body" color="status-error-05">
+        <Text font="secondary-body" color="status-text-error-05">
           {t("filter.connectorsLoadError")}
         </Text>
         <Text font="secondary-action" color="text-04">

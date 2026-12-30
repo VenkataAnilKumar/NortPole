@@ -256,7 +256,7 @@ function CheckboxTabsField({
         </Tabs.List>
       </Tabs>
       {touched && error && (
-        <OpalText font="secondary-body" color="status-error-05" role="alert">
+        <OpalText font="secondary-body" color="status-text-error-05" role="alert">
           {error}
         </OpalText>
       )}

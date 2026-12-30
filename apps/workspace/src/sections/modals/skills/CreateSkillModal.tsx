@@ -233,7 +233,7 @@ export function CreateSkillModalContent({
               <Text
                 key={item.path}
                 font="secondary-body"
-                color="status-error-05"
+                color="status-text-error-05"
               >
                 {t("create.batch.failure", {
                   name: item.name,
@@ -265,7 +265,7 @@ export function CreateSkillModalContent({
         )}
         {errorMessage && (
           <div role="alert" className="mt-2">
-            <Text as="p" font="secondary-body" color="status-error-05">
+            <Text as="p" font="secondary-body" color="status-text-error-05">
               {errorMessage}
             </Text>
           </div>

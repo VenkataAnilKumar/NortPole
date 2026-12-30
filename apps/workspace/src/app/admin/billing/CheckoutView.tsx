@@ -84,7 +84,7 @@ function BillingOption({
             width="fit"
             height="fit"
           >
-            <Text font="secondary-action" color="action-selection-05">
+            <Text font="secondary-action" color="action-selection-06">
               {badge}
             </Text>
             <SvgCheck className="billing-option-check" />
@@ -262,7 +262,7 @@ export default function CheckoutView({ onAdjustPlan }: CheckoutViewProps) {
         height="auto"
       >
         {error ? (
-          <Text font="secondary-body" color="status-error-05">
+          <Text font="secondary-body" color="status-text-error-05">
             {error}
           </Text>
         ) : !annualPriceSelected ? (

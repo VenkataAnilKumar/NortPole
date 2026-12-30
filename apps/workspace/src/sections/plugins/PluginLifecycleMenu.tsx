@@ -158,7 +158,7 @@ function PluginDeleteControl({
               </Text>
             )}
             {error && (
-              <Text as="p" color="status-error-05">
+              <Text as="p" color="status-text-error-05">
                 {error}
               </Text>
             )}

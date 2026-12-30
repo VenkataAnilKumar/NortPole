@@ -69,23 +69,23 @@ function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
           {t("error.heading.description")}
         </Text>
         {/* TODO: Error card component */}
-        <div className="w-full rounded-12 border border-status-error-05 bg-status-error-00 p-4">
+        <div className="w-full rounded-12 border border-status-error-05 bg-status-error-00 p-4 text-status-text-error-05">
           {message ? (
-            <Text font="main-content-body" color="status-error-05">
+            <Text font="main-content-body" color="inherit">
               {message}
             </Text>
           ) : (
             <div className="flex flex-col gap-2 px-4">
-              <Text font="main-content-emphasis" color="status-error-05">
+              <Text font="main-content-emphasis" color="inherit">
                 {t("error.possibleIssues.title")}
               </Text>
-              <Text as="li" font="main-content-body" color="status-error-05">
+              <Text as="li" font="main-content-body" color="inherit">
                 {t("error.credentialsIssue.description")}
               </Text>
-              <Text as="li" font="main-content-body" color="status-error-05">
+              <Text as="li" font="main-content-body" color="inherit">
                 {t("error.systemDisruptionIssue.description")}
               </Text>
-              <Text as="li" font="main-content-body" color="status-error-05">
+              <Text as="li" font="main-content-body" color="inherit">
                 {t("error.accessRestrictionIssue.description")}
               </Text>
             </div>
