@@ -66,6 +66,7 @@ describe.each(["light", "dark"])("coloured text in %s mode can be read on its ba
 
   it("links", () => expectReadable(theme, "action-text-link-05"));
 
-  it("error text on an error card", () =>
-    expect(contrast(hex(theme, "status-text-error-05"), hex(theme, "status-error-00"))).toBeGreaterThanOrEqual(4.5));
+  it.each(["status-error-00", "background-tint-00", "background-tint-01", "background-neutral-00"])("error text on %s", (background) =>
+    expect(contrast(hex(theme, "status-text-error-05"), hex(theme, background))).toBeGreaterThanOrEqual(4.5)
+  );
 });

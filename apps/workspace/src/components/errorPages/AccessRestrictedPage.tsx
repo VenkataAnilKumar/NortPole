@@ -153,7 +153,7 @@ export default function AccessRestricted() {
             </Button>
           </div>
 
-          {error && <Text color="status-error-05">{error}</Text>}
+          {error && <Text color="status-text-error-05">{error}</Text>}
         </>
       ) : (
         <>

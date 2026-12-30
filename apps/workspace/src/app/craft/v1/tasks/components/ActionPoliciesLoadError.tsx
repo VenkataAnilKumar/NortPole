@@ -12,7 +12,7 @@ export default function ActionPoliciesLoadError({
   const t = useTranslations("craft.actionPolicies");
   return (
     <Section height="auto" alignItems="start" gap={2}>
-      <Text font="secondary-body" color="status-error-05">
+      <Text font="secondary-body" color="status-text-error-05">
         {t("loadError")}
       </Text>
       <Button onClick={retry}>{t("retry")}</Button>

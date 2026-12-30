@@ -148,7 +148,7 @@
 }
 
 .billing-error-text {
-  color: var(--status-error-05);
+  color: var(--status-text-error-05);
 }
 
 .billing-payment-section {

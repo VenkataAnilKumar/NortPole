@@ -65,7 +65,7 @@ export default function CredentialBoundFields({
           reportScope={null}
         />
         {error && (
-          <Text font="secondary-body" color="status-error-05" role="alert">
+          <Text font="secondary-body" color="status-text-error-05" role="alert">
             {errorText(error)}
           </Text>
         )}

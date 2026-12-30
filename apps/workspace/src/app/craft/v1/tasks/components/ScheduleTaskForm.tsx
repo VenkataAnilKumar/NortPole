@@ -332,7 +332,7 @@ export default function ScheduleTaskForm({
               variant={shownNameError ? "error" : undefined}
             />
             {shownNameError && (
-              <Text font="secondary-body" color="status-error-05">
+              <Text font="secondary-body" color="status-text-error-05">
                 {shownNameError}
               </Text>
             )}
@@ -366,7 +366,7 @@ export default function ScheduleTaskForm({
               onClose={closeSkillPicker}
             />
             {shownPromptError && (
-              <Text font="secondary-body" color="status-error-05">
+              <Text font="secondary-body" color="status-text-error-05">
                 {shownPromptError}
               </Text>
             )}

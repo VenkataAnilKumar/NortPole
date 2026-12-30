@@ -744,7 +744,7 @@ export function FederatedConnectorForm({
                         />
                         {configValidationErrors[fieldKey] && (
                           <div className="mt-1">
-                            <Text as="p" color="status-error-05">
+                            <Text as="p" color="status-text-error-05">
                               {configValidationErrors[fieldKey]}
                             </Text>
                           </div>

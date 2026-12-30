@@ -109,7 +109,7 @@ export function SubLabel({ children }: { children: string | JSX.Element }) {
 }
 
 export function ManualErrorMessage({ children }: { children: string }) {
-  return <div className="text-action-danger-05 text-sm">{children}</div>;
+  return <div className="text-status-text-error-05 text-sm">{children}</div>;
 }
 
 export function ExplanationText({
@@ -187,7 +187,7 @@ export const FieldLabel = ({
             <ErrorMessage
               name={name}
               component="div"
-              className="text-action-danger-05 my-auto text-sm"
+              className="text-status-text-error-05 my-auto text-sm"
             />
           )
         )}
@@ -434,7 +434,7 @@ export function MultiSelectField({
             <ErrorMessage
               name={name}
               component="div"
-              className="text-action-danger-05 my-auto text-sm"
+              className="text-status-text-error-05 my-auto text-sm"
             />
           )
         )}
@@ -526,7 +526,7 @@ export const MarkdownFormField = ({
         <ErrorMessage
           name={name}
           component="div"
-          className="text-action-danger-05 text-sm mt-1"
+          className="text-status-text-error-05 text-sm mt-1"
         />
       )}
     </div>
@@ -640,7 +640,7 @@ export const BooleanFormField = memo(function BooleanFormField({
       <ErrorMessage
         name={name}
         component="div"
-        className="text-action-danger-05 text-sm mt-1"
+        className="text-status-text-error-05 text-sm mt-1"
       />
     </div>
   );
@@ -725,7 +725,7 @@ export function TextArrayField<T extends Yup.AnyObject>({
                   <ErrorMessage
                     name={`${name}.${index}`}
                     component="div"
-                    className="text-action-danger-05 text-sm mt-1"
+                    className="text-status-text-error-05 text-sm mt-1"
                   />
                 </div>
               ))}
@@ -875,7 +875,7 @@ export function SelectorFormField({
       <ErrorMessage
         name={name}
         component="div"
-        className="text-action-danger-05 text-sm mt-1"
+        className="text-status-text-error-05 text-sm mt-1"
       />
     </div>
   );

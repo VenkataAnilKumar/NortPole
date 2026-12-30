@@ -174,7 +174,7 @@ export default function InlineFileManagement({
 
   if (error) {
     return (
-      <Text as="p" color="status-error-05">
+      <Text as="p" color="status-text-error-05">
         {t("fileManagement.loadError", { message: error.message })}
       </Text>
     );
@@ -398,13 +398,13 @@ export default function InlineFileManagement({
           <Modal.Body>
             {selectedFilesToRemove.size > 0 && (
               <div className="p-3 bg-red-50 dark:bg-red-900/10 rounded-md">
-                <Text as="p" font="main-ui-action" color="status-error-05">
+                <Text as="p" font="main-ui-action" color="status-text-error-05">
                   {t("fileManagement.confirmModal.removeSummary", {
                     count: selectedFilesToRemove.size,
                   })}
                 </Text>
                 <div className="mt-1">
-                  <Text as="p" font="secondary-body" color="status-error-05">
+                  <Text as="p" font="secondary-body" color="status-text-error-05">
                     {t("fileManagement.confirmModal.removeDetails")}
                   </Text>
                 </div>

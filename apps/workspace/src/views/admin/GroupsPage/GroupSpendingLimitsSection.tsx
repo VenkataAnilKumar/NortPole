@@ -47,7 +47,7 @@ export default function GroupSpendingLimitsSection({
   function body() {
     if (disabled) return null;
     if (error) {
-      return <Text color="status-error-05">{t("page.loadFailed")}</Text>;
+      return <Text color="status-text-error-05">{t("page.loadFailed")}</Text>;
     }
     if (!data) return <PageLoader />;
     const modelOptions = withCardModels(baseModelOptions, [

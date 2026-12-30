@@ -61,7 +61,7 @@ export function GenericMultiSelect<
         <Text as="p" font="main-ui-action" color="text-05">
           {label}
         </Text>
-        <Text as="p" color="status-error-05">
+        <Text as="p" color="status-text-error-05">
           {t("loadFailed.text", { label: label.toLowerCase() })}
         </Text>
       </div>
@@ -152,7 +152,7 @@ export function GenericMultiSelect<
 
       <ErrorMessage name={fieldName} component="div">
         {(msg) => (
-          <Text as="p" color="status-error-05">
+          <Text as="p" color="status-text-error-05">
             {msg}
           </Text>
         )}

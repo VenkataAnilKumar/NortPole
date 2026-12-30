@@ -176,7 +176,7 @@ export function MemberPluginConnectionContent({
           ))}
           {attempt.kind === "error" && (
             <div role="alert">
-              <Text as="p" font="secondary-body" color="status-error-05">
+              <Text as="p" font="secondary-body" color="status-text-error-05">
                 {attempt.detail?.title ?? t(`errors.${attempt.reason}`)}
               </Text>
               {attempt.detail && (

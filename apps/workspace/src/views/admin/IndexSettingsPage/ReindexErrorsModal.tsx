@@ -58,7 +58,7 @@ function ResumeButton({ row }: { row: ReindexErrorRow }) {
           : t("errorsModal.resumeButton.label")}
       </Button>
       {errorMsg && (
-        <Text font="secondary-body" color="status-error-05">
+        <Text font="secondary-body" color="status-text-error-05">
           {errorMsg}
         </Text>
       )}
@@ -179,7 +179,7 @@ export default function ReindexErrorsModal({
               {t("errorsModal.loading")}
             </Text>
           ) : error ? (
-            <Text as="p" color="status-error-05">
+            <Text as="p" color="status-text-error-05">
               {t("errorsModal.loadError")}
             </Text>
           ) : !rows || rows.length === 0 ? (

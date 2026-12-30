@@ -218,7 +218,7 @@ function CheckLog({
 
   const logVariant: LogVariant = blocking ? "error-heavy" : variant;
   const messageFont: TextFont = blocking ? "main-ui-action" : font;
-  const messageColor: TextColor = blocking ? "status-error-05" : color;
+  const messageColor: TextColor = blocking ? "status-text-error-05" : color;
 
   const required = check.required ? (
     <Badge title={t("required.label")} color="default" titleColor="text-04" />

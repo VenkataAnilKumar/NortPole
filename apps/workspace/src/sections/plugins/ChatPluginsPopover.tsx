@@ -260,7 +260,7 @@ export default function ChatPluginsPopover({
                   role="alert"
                   className="flex flex-col gap-2 p-2"
                 >
-                  <Text font="secondary-body" color="status-error-05">
+                  <Text font="secondary-body" color="status-text-error-05">
                     {t("chat.loadError.text")}
                   </Text>
                   <Button

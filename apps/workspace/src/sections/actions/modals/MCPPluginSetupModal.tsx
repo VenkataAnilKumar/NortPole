@@ -486,7 +486,7 @@ function MCPSetupSession({
                             {touched && url && !normalizedUrl && (
                               <Text
                                 font="secondary-body"
-                                color="status-error-05"
+                                color="status-text-error-05"
                               >
                                 {t("addMcpModal.serverUrl.invalid")}
                               </Text>

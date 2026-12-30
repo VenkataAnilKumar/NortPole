@@ -262,7 +262,7 @@ export default function CheckoutView({ onAdjustPlan }: CheckoutViewProps) {
         height="auto"
       >
         {error ? (
-          <Text font="secondary-body" color="status-error-05">
+          <Text font="secondary-body" color="status-text-error-05">
             {error}
           </Text>
         ) : !annualPriceSelected ? (

@@ -922,9 +922,13 @@ Links and file buttons in chat answers had no colour, only an underline. Links i
 
 The error page, "Preferred response", the number of unread notifications and the preview of a chat document were checked in a browser in both themes. Checkout, the drag texts and the Markdown preview in Craft were not opened.
 
+**Error messages.** At the owner's request, error text now uses `status-text-error-05`, as about 100 newer messages already did. A few messages with fixed reds of their own, on the connector sign-in and federated connector pages, stay as they were. `Text` no longer accepts `status-error-05`, so the type check stops new uses. This covers form errors, titles and badges with the error status, and the checkout. In dark mode error text has at least 7.7 to 1, up from 4.0 or less; in light mode these keep their colour. The error box in chat uses a darker red in light mode: 5.9 to 1, up from 3.4. `contrast.test.ts` covers error text on cards and pages. A chat error and a form error were checked in a browser in both themes; the other messages were not opened.
+
 Still open:
 
-- About 40 other error messages use `status-error-05` as text. That has at most 4.0 to 1 in dark mode and is fine in light mode. `status-text-error-05` would fix them, but changes how errors look in dark mode in the whole app.
+- Icons, borders and the "Delete" kind of menu options keep the stronger red. Such a menu option has 3.8 to 1 in dark mode, less on hover.
+- In light mode, red text on a red badge has 4.2 to 1 and on a hovered row 4.3.
+- `text-error` is used in three places, such as "Hidden" in the document explorer, but is not defined.
 - While a file is held directly over an upload field, its text has 4.2 to 1 in light mode.
 - Answers that were not preferred are dimmed on purpose, so their model names have low contrast.
 

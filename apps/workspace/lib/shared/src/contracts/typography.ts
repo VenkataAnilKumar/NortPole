@@ -50,7 +50,7 @@ export type TextColor =
   | "action-selection-06"
   | "status-error-01"
   | "status-error-02"
-  | "status-error-05"
+  | "status-text-error-05"
   | "status-success-01"
   | "status-success-02"
   | "status-success-05"

@@ -53,7 +53,7 @@ export default function SpendingLimitsPage() {
       <SettingsLayouts.Root width="sm">
         {header}
         <SettingsLayouts.Body>
-          <Text color="status-error-05">{t("page.loadFailed")}</Text>
+          <Text color="status-text-error-05">{t("page.loadFailed")}</Text>
         </SettingsLayouts.Body>
       </SettingsLayouts.Root>
     );

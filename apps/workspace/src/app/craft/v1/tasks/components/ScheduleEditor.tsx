@@ -91,7 +91,7 @@ export default function ScheduleEditor({
         </Tabs>
       </Card>
       {error && (
-        <Text font="main-ui-body" color="status-error-05">
+        <Text font="main-ui-body" color="status-text-error-05">
           {error}
         </Text>
       )}

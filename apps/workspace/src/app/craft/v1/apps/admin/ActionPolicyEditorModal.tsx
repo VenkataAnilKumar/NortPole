@@ -313,7 +313,7 @@ export default function ActionPolicyEditorModal({
 
                 {error && (
                   <div role="alert">
-                    <Text font="secondary-body" color="status-error-05">
+                    <Text font="secondary-body" color="status-text-error-05">
                       {error}
                     </Text>
                   </div>
